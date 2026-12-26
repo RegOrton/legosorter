@@ -101,28 +101,28 @@
    "slow_seam": [
     {
      "box": [
-      "370 mm",
+      "439 mm",
       "99 mm",
       "8 mm"
      ],
      "at": [
-      "-175 mm",
+      "-159 mm",
       0,
-      "-3.65 mm"
+      "-3.95 mm"
      ]
     }
    ],
    "fast_seam": [
     {
      "box": [
-      "450 mm",
+      "494 mm",
       "99 mm",
       "8 mm"
      ],
      "at": [
-      "-95 mm",
+      "-67.5 mm",
       0,
-      "-3.65 mm"
+      "-3.95 mm"
      ]
     }
    ],
@@ -376,7 +376,7 @@
   "PVC": {
    "like": "rubber",
    "bounce": 0.1,
-   "friction": 0.6
+   "friction": 0.05
   }
  },
  "joints": {
@@ -421,6 +421,15 @@
     ],
     "reach": "200 mm",
     "beam": "4 deg"
+   },
+   "p1": {
+    "joint": "slow_run"
+   },
+   "p2": {
+    "joint": "fast_run"
+   },
+   "pb": {
+    "joint": "swap"
    }
   },
   "loop": {
@@ -429,36 +438,36 @@
    "here": "if(rose(moved), 0, here + rose(out) * (time > 0.5 s))",
    "full": "here >= per",
    "go": "not(full) * max(since(seen) > wait, time < 0.05 s)",
-   "shift": "full * (since(out) > 7 s) * not(moved)",
-   "tub_at": "min(tub_at + shift * 40 mm/s * dt, 165.6 mm)",
-   "moved": "tub_at > 165.4 mm",
-   "slow_at": "mod(slow_at + go * slow * dt, 100 mm)",
-   "fast_at": "mod(fast_at + 1.4 * fast * dt, 100 mm)"
+   "v1": "smooth(go * slow, 0.05 s)",
+   "v2": "smooth(fast, 0.15 s)",
+   "r1": "if(r1, p1 > -1.5 mm, p1 > 1.5 mm)",
+   "r2": "if(r2, p2 > -1.5 mm, p2 > 1.5 mm)",
+   "shift": "max(shift, full * (since(out) > 7 s))",
+   "moved": "pb > 164 mm",
+   "vb": "smooth(shift * not(moved) * 55 mm/s, 0.25 s) + 1 mm/s"
   },
   "outputs": [
    {
     "motor": "slow_run",
-    "to": "slow_at - 50 mm",
-    "speed": "3000 mm/s",
-    "most": "200 N"
+    "speed": "if(r1, -500 mm/s, v1)",
+    "most": "400 N"
    },
    {
     "motor": "fast_run",
-    "to": "fast_at - 50 mm",
-    "speed": "3000 mm/s",
-    "most": "200 N"
+    "speed": "if(r2, -500 mm/s, v2)",
+    "most": "400 N"
    },
    {
     "motor": "swap",
-    "to": "tub_at",
-    "speed": "120 mm/s",
-    "most": "100 N"
+    "to": "165 mm * shift",
+    "speed": "vb",
+    "most": "60 N"
    },
    {
     "motor": "tub_run",
-    "to": "tub_at",
-    "speed": "120 mm/s",
-    "most": "100 N"
+    "to": "165 mm * shift",
+    "speed": "vb",
+    "most": "60 N"
    },
    {
     "screen": "counter",
@@ -504,8 +513,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -582,8 +590,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -636,8 +643,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -762,8 +768,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -864,8 +869,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -942,8 +946,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -1020,8 +1023,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -1122,8 +1124,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -1176,8 +1177,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -1398,8 +1398,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -1572,8 +1571,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -1698,8 +1696,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -1776,8 +1773,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -1854,8 +1850,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -1980,8 +1975,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -2106,8 +2100,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -2208,8 +2201,7 @@
       0,
       0,
       0
-     ],
-     "round": "0.4 mm"
+     ]
     },
     {
      "cylinder": [
@@ -2398,672 +2390,6 @@
      ],
      "at": [
       "28 mm",
-      "4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    }
-   ]
-  },
-  "brick17": {
-   "at": [
-    "-294.06 mm",
-    "19 mm",
-    "278 mm"
-   ],
-   "turn": [
-    0,
-    0,
-    0
-   ],
-   "mass": "1.6 g",
-   "material": "ABS",
-   "color": "#2f9a48",
-   "shapes": [
-    {
-     "box": [
-      "31.8 mm",
-      "7.8 mm",
-      "9.6 mm"
-     ],
-     "at": [
-      0,
-      0,
-      0
-     ],
-     "round": "0.4 mm"
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-12 mm",
-      0,
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      0,
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      0,
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "12 mm",
-      0,
-      "5.7 mm"
-     ],
-     "ghost": true
-    }
-   ]
-  },
-  "brick18": {
-   "at": [
-    "-217.02 mm",
-    "-19 mm",
-    "278 mm"
-   ],
-   "turn": [
-    0,
-    0,
-    0
-   ],
-   "mass": "2.2 g",
-   "material": "ABS",
-   "color": "#7d8790",
-   "shapes": [
-    {
-     "box": [
-      "47.8 mm",
-      "15.8 mm",
-      "3.2 mm"
-     ],
-     "at": [
-      0,
-      0,
-      0
-     ],
-     "round": "0.4 mm"
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-20 mm",
-      "-4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-20 mm",
-      "4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-12 mm",
-      "-4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-12 mm",
-      "4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      "-4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      "4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      "-4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      "4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "12 mm",
-      "-4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "12 mm",
-      "4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "20 mm",
-      "-4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "20 mm",
-      "4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    }
-   ]
-  },
-  "brick19": {
-   "at": [
-    "-219.12 mm",
-    "19 mm",
-    "278 mm"
-   ],
-   "turn": [
-    0,
-    0,
-    0
-   ],
-   "mass": "1.2 g",
-   "material": "ABS",
-   "color": "#e0762a",
-   "shapes": [
-    {
-     "box": [
-      "15.8 mm",
-      "15.8 mm",
-      "9.6 mm"
-     ],
-     "at": [
-      0,
-      0,
-      0
-     ],
-     "round": "0.4 mm"
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      "-4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      "4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      "-4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      "4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    }
-   ]
-  },
-  "brick20": {
-   "at": [
-    "-291.65 mm",
-    "-19 mm",
-    "291 mm"
-   ],
-   "turn": [
-    0,
-    0,
-    0
-   ],
-   "mass": "0.8 g",
-   "material": "ABS",
-   "color": "#f3f1ea",
-   "shapes": [
-    {
-     "box": [
-      "15.8 mm",
-      "7.8 mm",
-      "9.6 mm"
-     ],
-     "at": [
-      0,
-      0,
-      0
-     ],
-     "round": "0.4 mm"
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      0,
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      0,
-      "5.7 mm"
-     ],
-     "ghost": true
-    }
-   ]
-  },
-  "brick21": {
-   "at": [
-    "-293.09 mm",
-    "19 mm",
-    "291 mm"
-   ],
-   "turn": [
-    0,
-    0,
-    0
-   ],
-   "mass": "0.6 g",
-   "material": "ABS",
-   "color": "#f2b61d",
-   "shapes": [
-    {
-     "box": [
-      "15.8 mm",
-      "15.8 mm",
-      "3.2 mm"
-     ],
-     "at": [
-      0,
-      0,
-      0
-     ],
-     "round": "0.4 mm"
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      "-4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      "4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      "-4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      "4 mm",
-      "2.5 mm"
-     ],
-     "ghost": true
-    }
-   ]
-  },
-  "brick22": {
-   "at": [
-    "-218.44 mm",
-    "-19 mm",
-    "291 mm"
-   ],
-   "turn": [
-    0,
-    0,
-    0
-   ],
-   "mass": "2.3 g",
-   "material": "ABS",
-   "color": "#d62f2a",
-   "shapes": [
-    {
-     "box": [
-      "31.8 mm",
-      "15.8 mm",
-      "9.6 mm"
-     ],
-     "at": [
-      0,
-      0,
-      0
-     ],
-     "round": "0.4 mm"
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-12 mm",
-      "-4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-12 mm",
-      "4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      "-4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      "4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      "-4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      "4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "12 mm",
-      "-4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "12 mm",
-      "4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    }
-   ]
-  },
-  "brick23": {
-   "at": [
-    "-220.4 mm",
-    "19 mm",
-    "291 mm"
-   ],
-   "turn": [
-    0,
-    0,
-    0
-   ],
-   "mass": "1.2 g",
-   "material": "ABS",
-   "color": "#1f63c4",
-   "shapes": [
-    {
-     "box": [
-      "15.8 mm",
-      "15.8 mm",
-      "9.6 mm"
-     ],
-     "at": [
-      0,
-      0,
-      0
-     ],
-     "round": "0.4 mm"
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      "-4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "-4 mm",
-      "4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
-      "-4 mm",
-      "5.7 mm"
-     ],
-     "ghost": true
-    },
-    {
-     "cylinder": [
-      "4.8 mm",
-      "1.8 mm"
-     ],
-     "at": [
-      "4 mm",
       "4 mm",
       "5.7 mm"
      ],
@@ -3174,6 +2500,18 @@
      "for": "0.1 s",
      "change": "guard_front",
      "opacity": 0.35
+    },
+    {
+     "t": 0,
+     "for": "0.1 s",
+     "change": "slow_seam",
+     "opacity": 0
+    },
+    {
+     "t": 0,
+     "for": "0.1 s",
+     "change": "fast_seam",
+     "opacity": 0
     }
    ]
   }
