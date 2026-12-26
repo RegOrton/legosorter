@@ -61,6 +61,19 @@ validation_photos/
 
 With the API running, `curl -o 001.jpg localhost:8000/video/frame` saves a frame. Do not train on these photos.
 
+### Public photos
+
+You can start before taking your own. Tomasz Boiński's [Images of LEGO bricks](https://mostwiedzy.pl/en/open-research-data/images-of-lego-bricks,621102628628263-0) (Gdańsk University of Technology, CC BY) has 77,638 photos of single bricks, sorted by part number.
+
+```bash
+curl -L -o photos.zip "https://mostwiedzy.pl/en/open-research-data/images-of-lego-bricks,621102628628263-0/download"
+python -m validation.get_photos photos.zip data/real_photos      # 24 common parts, split into train and test
+python -m validation control --skip-engine --ldraw-dir data/ldraw --parts 3001,3003,3004 \
+    --train-photos data/real_photos/train --crops data/real_photos/test
+```
+
+`--crops` scores a model on photos already cropped to one brick. It cannot test the detector or the state machine; that still needs full frames from your camera.
+
 ## Known defects in the tests
 
 Tests marked `@known_defect` describe bugs that exist today. They show as `xfailed` and do not fail the run. Once you fix one, its test reports `XPASS(strict)` and fails: delete the marker and it becomes a normal regression test.
@@ -68,5 +81,5 @@ Tests marked `@known_defect` describe bugs that exist today. They show as `xfail
 ## Limits
 
 - Without `--ldraw-dir`, eight simplified built-in parts are used. They are simpler than real ones.
-- Simulated bricks always sit studs up, with no shadows or motion blur.
+- Bricks in the simulated engine check always sit studs up, with no shadows or motion blur. Real bricks land any way up.
 - Latency is measured on the machine running the check, not on the Raspberry Pi.

@@ -16,8 +16,14 @@ import numpy as np
 import torch
 
 from .ldview import FakeLDView
+from .photos import load_crops
 from .pipeline import MEAN, STD, load_model
 from .render import paste, square_crop
+
+
+def random_latitude(ctx, rng):
+    """Real bricks land any way up, so real parts are drawn from every side; the simulated ones sit studs up."""
+    return rng.uniform(25, 75) if ctx.synthetic else np.degrees(np.arcsin(rng.uniform(-1, 1)))
 
 
 def ldview_sprites(ctx, per_part, seed):
@@ -26,7 +32,7 @@ def ldview_sprites(ctx, per_part, seed):
     folder = ctx.sandbox.root / "control"
     folder.mkdir(exist_ok=True)
     run = subprocess.run if ctx.real_ldview else FakeLDView(ctx.renderer).run
-    jobs = [(p, i, rng.uniform(25, 75), rng.uniform(0, 360)) for p in ctx.parts for i in range(per_part)]
+    jobs = [(p, i, random_latitude(ctx, rng), rng.uniform(0, 360)) for p in ctx.parts for i in range(per_part)]
 
     def render(job):
         part, i, lat, lon = job
@@ -48,7 +54,7 @@ def ldview_sprites(ctx, per_part, seed):
 def camera_sprites(ctx, per_part, seed):
     """The same, drawn by the simulated camera's renderer."""
     rng = np.random.default_rng(seed)
-    return {p: [ctx.renderer.render(f"{p}.dat", (255, 255, 255), rng.uniform(35, 65), rng.uniform(0, 360), fit=200)
+    return {p: [ctx.renderer.render(f"{p}.dat", (255, 255, 255), random_latitude(ctx, rng), rng.uniform(0, 360), fit=200)
                 for _ in range(per_part)] for p in ctx.parts}
 
 
@@ -69,9 +75,47 @@ def random_background(rng, side):
     return np.clip(rng.uniform(15, 245) + (grain + ramp)[..., None] + tint, 0, 255).astype(np.uint8)
 
 
-def compose(sprite, rng):
+def turn(bgra, angle):
+    """Rotate a sprite in the image plane and trim it."""
+    h, w = bgra.shape[:2]
+    side = int(np.hypot(h, w)) + 2
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1)
+    m[:, 2] += [(side - w) / 2, (side - h) / 2]
+    out = cv2.warpAffine(bgra, m, (side, side), flags=cv2.INTER_LINEAR)
+    ys, xs = np.where(out[..., 3] > 127)
+    return out[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
+def augment_photo(image, rng):
+    """Vary a real, already square photo: turn, zoom, light, colour, blur."""
+    border = [float(c) for c in np.median(image[:4].reshape(-1, 3), axis=0)]
+    m = cv2.getRotationMatrix2D((112, 112), rng.uniform(0, 360), rng.uniform(0.75, 1.1))
+    out = cv2.warpAffine(image, m, (224, 224), borderValue=border).astype(np.float32)
+    out = 255 * (out / 255) ** rng.uniform(0.6, 1.6) * rng.uniform(0.75, 1.0, 3).astype(np.float32)
+    if rng.random() < 0.3:
+        out = cv2.GaussianBlur(out, (5, 5), 0)
+    if rng.random() < 0.3:
+        out = out[..., rng.permutation(3)]  # swap channels: brick shape must not depend on colour
+    return np.clip(out + rng.normal(0, rng.uniform(0, 4), out.shape), 0, 255).astype(np.uint8)
+
+
+def shadow(frame, bgra, cx, cy, rng):
+    """A soft shadow on the belt beside the brick."""
+    h, w = bgra.shape[:2]
+    mask = np.zeros(frame.shape[:2], np.float32)
+    x, y = int(cx - w / 2), int(cy - h / 2)
+    mask[y:y + h, x:x + w] = bgra[..., 3] / 255
+    reach = max(h, w) * rng.uniform(0.03, 0.18)
+    angle = rng.uniform(0, 2 * np.pi)
+    mask = cv2.warpAffine(mask, np.float32([[1, 0, reach * np.cos(angle)], [0, 1, reach * np.sin(angle)]]),
+                          mask.shape[::-1])
+    mask = cv2.GaussianBlur(mask, (0, 0), max(reach * 0.5, 0.5))
+    return (frame * (1 - rng.uniform(0.1, 0.6) * mask[..., None])).astype(np.uint8)
+
+
+def compose(sprite, rng, any_pose=False):
     """One training image: random lighting, colour, size, belt, crop jitter, blur and noise."""
-    bgra = sprite.astype(np.float32)
+    bgra = (turn(sprite, rng.uniform(0, 360)) if any_pose else sprite).astype(np.float32)
     bgra[..., :3] = 255 * (bgra[..., :3] / 255) ** rng.uniform(0.6, 1.8)  # softer or harder lighting
     bgra[..., :3] *= rng.uniform(0.1, 1.0, 3).astype(np.float32)
     long_side = np.exp(rng.uniform(np.log(28), np.log(200)))  # bricks cover few pixels in a real frame
@@ -80,6 +124,8 @@ def compose(sprite, rng):
     h, w = bgra.shape[:2]
     side = int(max(h, w) * 1.5) + 4
     frame = random_background(rng, side)
+    if any_pose:
+        frame = shadow(frame, bgra, side / 2, side / 2, rng)
     paste(frame, bgra, side / 2, side / 2)
     if rng.random() < 0.3:
         frame = cv2.GaussianBlur(frame, (3, 3), 0)
@@ -93,11 +139,24 @@ def _tensor(images):
     return torch.from_numpy(x.transpose(0, 3, 1, 2).copy())
 
 
-def train_control(ctx, steps=800, views=120, batch=32, seed=7, camera_share=0.0):
+def train_control(ctx, steps=800, views=120, batch=None, seed=7, camera_share=0.0,
+                  photos=None, photo_share=0.5):
+    """`photos`: folder of real training crops, <part>/*.jpg, used for `photo_share` of each batch."""
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     sprites = sprite_set(ctx, views, seed, camera_share)
     n = len(ctx.parts)
+    batch = batch or max(32, 2 * n)
+    real = {}
+    if photos:
+        for image, part in zip(*load_crops(photos, ctx.parts)):
+            real.setdefault(part, []).append(image)
+
+    def example(part, sprite=None):
+        if real and sprite is None and rng.random() < photo_share:
+            return augment_photo(real[part][rng.integers(len(real[part]))], rng)
+        return compose(sprites[part][rng.integers(views)] if sprite is None else sprite, rng, not ctx.synthetic)
+
     model = load_model(ctx)
     try:
         import torchvision.models as models
@@ -115,8 +174,8 @@ def train_control(ctx, steps=800, views=120, batch=32, seed=7, camera_share=0.0)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, 3e-3, total_steps=steps)
     losses = []
     for _ in range(steps):
-        which = np.arange(batch) % n
-        images = [compose(sprites[ctx.parts[k]][rng.integers(views)], rng) for k in which]
+        which = rng.permutation(np.arange(max(batch, n)) % n)[:batch]
+        images = [example(ctx.parts[k]) for k in which]
         cosine = model(_tensor(images)) @ torch.nn.functional.normalize(centres, dim=1).T
         loss = torch.nn.functional.cross_entropy(cosine * 16, torch.from_numpy(which))
         opt.zero_grad()
@@ -130,8 +189,10 @@ def train_control(ctx, steps=800, views=120, batch=32, seed=7, camera_share=0.0)
     fresh, refs = sprite_set(ctx, 12, seed + 1, camera_share), []
     for p in ctx.parts:
         with torch.no_grad():
-            refs.append(model(_tensor([compose(s, rng) for s in fresh[p] for _ in range(4)])).mean(0).numpy())
+            views_of_part = [example(p, s) for s in fresh[p] for _ in range(4)]
+            views_of_part += [example(p) for _ in range(48)] if real else []
+            refs.append(model(_tensor(views_of_part)).mean(0).numpy())
     np.savez(ctx.sandbox.reference_db, part_ids=ctx.parts, embeddings=np.array(refs), metadata=[{} for _ in ctx.parts])
     k = max(steps // 10, 1)
-    return {"dataset": f"control ({camera_share:.0%} camera-like images)", "steps": steps,
+    return {"dataset": f"control ({camera_share:.0%} camera-like images)", "steps": steps, "real_training_photos": sum(map(len, real.values())),
             "loss_drop": float(np.mean(losses[:k]) - np.mean(losses[-k:])), "loss_per_epoch": losses[::k]}

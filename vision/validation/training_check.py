@@ -6,7 +6,7 @@ reference-database builder and the state machine.
 import numpy as np
 
 from . import metrics
-from .photos import load_photos
+from .photos import load_crops, load_photos
 from .pipeline import embed, held_out_crops, load_model
 from .render import square_crop
 
@@ -31,18 +31,25 @@ def photo_crops(ctx, photo_dir):
     return images, labels, missed
 
 
-def check_training(ctx, checkpoint, per_part=20, photo_dir=None):
+def check_training(ctx, checkpoint, per_part=20, photo_dir=None, crop_dir=None, reference_db=None):
     model, untrained = load_model(ctx, checkpoint), load_model(ctx)
+    """`reference_db`: compare against these stored embeddings instead of fresh simulated views."""
     gallery, gallery_labels, _ = held_out_crops(ctx, 12, seed=101)
     result, colors = {}, None
-    if photo_dir:
+    if crop_dir:
+        queries, labels = load_crops(crop_dir, ctx.parts)
+    elif photo_dir:
         queries, labels, missed = photo_crops(ctx, photo_dir)
         result["photos_without_detection"] = missed
     else:
         queries, labels, colors = held_out_crops(ctx, per_part, seed=202)
     embedded = {}
     for key, net in (("model", model), ("untrained", untrained)):
-        names, protos = metrics.prototypes(embed(net, gallery), gallery_labels)
+        if key == "model" and reference_db:
+            saved = np.load(reference_db, allow_pickle=True)
+            names, protos = saved["part_ids"].tolist(), metrics.normalize(saved["embeddings"])
+        else:
+            names, protos = metrics.prototypes(embed(net, gallery), gallery_labels)
         result[key] = metrics.retrieval_report(embedded.setdefault(key, embed(net, queries)), labels, names, protos)
     if colors:
         names, protos = metrics.prototypes(embed(model, gallery), gallery_labels)

@@ -21,6 +21,9 @@ def parse(argv=None):
     p.add_argument("--parts", help="comma-separated part ids (with --ldraw-dir; default: input/dat_files)")
     p.add_argument("--unknown-parts", default="", help="ids that must be rejected, e.g. 3010,3023")
     p.add_argument("--photos", type=Path, help="folder of real camera frames; see validation/README.md")
+    p.add_argument("--crops", type=Path, help="score the model on photos already cropped to one brick: <dir>/<part>/*.jpg")
+    p.add_argument("--train-photos", type=Path, help="control only: real crops to mix into training; never the --crops folder")
+    p.add_argument("--skip-engine", action="store_true", help="check the model only")
     p.add_argument("--dataset", choices=["ldview", "ldraw"], default="ldview")
     p.add_argument("--epochs", type=int, default=5)
     p.add_argument("--samples", type=int, default=64, help="LDView triplets per epoch")
@@ -40,7 +43,13 @@ def parse(argv=None):
         p.error("--reference-db only makes sense with the --checkpoint it was built from")
     if a.parts and not a.ldraw_dir:
         p.error("--parts needs --ldraw-dir")
-    for path in (a.checkpoint, a.reference_db, a.ldraw_dir, a.photos):
+    if a.crops and not a.ldraw_dir:
+        p.error("--crops needs --ldraw-dir, because the photos show real parts")
+    if a.train_photos and a.what != "control":
+        p.error("--train-photos only works with control")
+    if a.train_photos and a.crops and a.train_photos.resolve() == a.crops.resolve():
+        p.error("--train-photos and --crops must differ, or the score means nothing")
+    for path in (a.checkpoint, a.reference_db, a.ldraw_dir, a.photos, a.crops, a.train_photos):
         if path and not path.exists():
             p.error(f"{path} does not exist")
     return a
@@ -69,7 +78,7 @@ def run(a):
             if a.what == "control":
                 from .control import train_control
                 print("Training the control model...", flush=True)
-                trained = train_control(ctx, a.steps, camera_share=a.camera_share)
+                trained = train_control(ctx, a.steps, camera_share=a.camera_share, photos=a.train_photos)
             elif a.checkpoint:
                 shutil.copy(a.checkpoint, sb.checkpoint)
                 load_model(ctx, sb.checkpoint)  # the engine would silently carry on with an unreadable file
@@ -78,12 +87,13 @@ def run(a):
                 trained = train_production(ctx, a.dataset, a.epochs, samples=a.samples)
             if a.what != "inference":
                 print("Checking the model...", flush=True)
-                result = check_training(ctx, sb.checkpoint, photo_dir=a.photos)
+                result = check_training(ctx, sb.checkpoint, photo_dir=a.photos, crop_dir=a.crops,
+                                        reference_db=sb.reference_db if a.what == "control" and a.crops else None)
                 result["loss_drop"] = trained["loss_drop"] if trained else None
                 result["training_run"] = trained
                 sections.append({"name": "Training model", "gates": report.apply_gates("training", result),
                                  "result": result})
-            if a.what != "training":
+            if a.what != "training" and not a.skip_engine:
                 if a.reference_db:
                     shutil.copy(a.reference_db, sb.reference_db)
                 elif a.what != "control":
@@ -101,7 +111,7 @@ def run(a):
                 for path in (sb.checkpoint, sb.reference_db):
                     if path.exists():
                         shutil.copy(path, out / "model")
-            evidence = "real photos" if a.photos else "simulated images only; says nothing certain about your camera"
+            evidence = "real photos" if a.photos else ("real photos" if a.skip_engine else "real photos for the model; simulated belt for the engine") if a.crops else "simulated images only; says nothing certain about your camera"
             evidence += "; simplified built-in parts" if ctx.synthetic else "; real LDraw parts"
             data = report.write_report(out, {
                 "title": "Control" if a.what == "control" else "Vision validation", "evidence": evidence,
