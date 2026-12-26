@@ -1,0 +1,31 @@
+partdown 3
+part "Trestle" {
+  material "PETG"
+  color "#e8743b"
+  made by print(walls: 3, infill: 20)
+  or made by print(process: "SLS"), material "PA12"
+  param rise = 95 mm in 60..176 mm "Lift"
+  param lips = 14 mm in 3..20 mm "Lip height"
+  param seat = 104 mm in 98..112 mm "Room for the conveyor"
+  param depth = 28 mm in 25..60 mm "Depth"
+  let t = 4 mm
+
+  // A frame with splayed legs lifts a conveyor. Its lips keep the conveyor from sliding off.
+  sketch frame_plan on yz {
+    outer = polygon([[-78 mm, 0], [78 mm, 0], [seat / 2 + t, rise - 6 mm], [seat / 2 + t, rise + lips], [seat / 2, rise + lips], [seat / 2, rise], [-seat / 2, rise], [-seat / 2, rise + lips], [-seat / 2 - t, rise + lips], [-seat / 2 - t, rise - 6 mm]])
+    left_gap = polygon([[-68 mm, t], [-3 mm, t], [-3 mm, rise - 10 mm], [-10 mm, rise - t], [-seat / 2 + 1 mm, rise - t]], corner: 2 mm)
+    right_gap = mirror(left_gap, across: y)
+    // These posts carry the lugs, so the lugs print without supports.
+    posts = rect(8 mm, 23 mm, center: [-45 mm, 11.5 mm]) + rect(8 mm, 23 mm, center: [45 mm, 11.5 mm])
+    outline = (outer - left_gap - right_gap) + posts
+  }
+  frame_body = extrude(frame_plan, depth)
+
+  // Two lugs touch the next stand and set the gap between the two conveyors.
+  sketch lug_plan on yz(depth) { lugs = rect(8 mm, 22 mm, center: [-45 mm, 11 mm]) + rect(8 mm, 22 mm, center: [45 mm, 11 mm]) }
+  lugs = extrude(lug_plan, 4 mm)
+
+  frame foot = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame seat_top = place(origin: [0, 0, rise], z: [0, 0, 1])
+  frame print_bed = place(frame_body.left, at: [0, 0])
+}

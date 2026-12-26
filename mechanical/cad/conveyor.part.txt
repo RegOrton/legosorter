@@ -1,0 +1,39 @@
+partdown 3
+part "Bought mini conveyor" {
+  material "PVC" (density: 1380 kg/m3)
+  color "#d9dbdc"
+  bought
+  designation "Desktop belt conveyor, 10 × 50 cm, 12 V, adjustable speed, forward and reverse, white belt"
+  // rough: sizes come from shop listings. The side plates, roller and motor positions are guesses, so nothing else relies on them.
+  param length = 500 mm "Length"
+  param width = 100 mm "Overall width"
+  param height = 73 mm "Belt height"
+  let plate = 10 mm
+  let belt_w = 80 mm
+
+  // The two side plates carry the rollers.
+  sketch plates_plan on xy { near = rect(length, plate, center: [length / 2, -(width - plate) / 2]) + rect(length, plate, center: [length / 2, (width - plate) / 2]) }
+  plates = extrude(plates_plan, height - 4 mm)
+
+  // An aluminium extrusion ties the plates together underneath.
+  sketch beam_plan on xy(4 mm) { a = rect(20 mm, belt_w + 2 mm, center: [125 mm, 0]) + rect(20 mm, belt_w + 2 mm, center: [length - 125 mm, 0]) }
+  beam = extrude(beam_plan, 20 mm)
+
+  // The belt loops around a roller at each end.
+  sketch loop_plan on xz(-belt_w / 2) { loop = slot(from: [13 mm, height - 13 mm], to: [length - 13 mm, height - 13 mm], width: 26 mm) }
+  belt = extrude(loop_plan, belt_w)
+  color belt.sides + belt.start + belt.end "#f6f6f3"
+
+  // The gearmotor sits outside one plate.
+  sketch motor_plan on xz(width / 2) { can = circle(d: 37 mm, center: [length - 26 mm, height - 24 mm]) }
+  motor = extrude(motor_plan, 24 mm)
+  sketch can_plan on motor.end { can = circle(d: 34 mm, center: [length - 26 mm, height - 24 mm]) }
+  can = extrude(can_plan, 32 mm)
+  color motor.sides + motor.end + can.sides + can.end "#a9adb1"
+  sketch bolts_plan on plates.front { caps = circle(d: 8 mm, center: [13 mm, height - 13 mm]) + circle(d: 7 mm, center: [125 mm, 14 mm]) + circle(d: 7 mm, center: [length - 125 mm, 14 mm]) }
+  bolts = extrude(bolts_plan, 2.5 mm)
+  color bolts "#8f9498"
+
+  frame base = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame on_belt = place(origin: [0, 0, height], z: [0, 0, 1])
+}

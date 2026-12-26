@@ -551,6 +551,21 @@ Planned:
 - Run `ingest_rebrickable.py` to download training images
 - Verify background image exists in `vision/data/backgrounds/`
 
+## Mechanical Design (`mechanical/`)
+
+The physical feeder: hopper, slow belt, fast belt, webcam, then numbered bins. Designed and simulated, **not built**. Read these before any hardware or control work:
+
+- [mechanical/docs/OPEN_ITEMS.md](./mechanical/docs/OPEN_ITEMS.md) - current status, open decisions and next steps. Keep it up to date.
+- [mechanical/docs/DECISIONS.md](./mechanical/docs/DECISIONS.md) - what was tried and dropped, and why
+- [mechanical/docs/INTEGRATION.md](./mechanical/docs/INTEGRATION.md) - control rules, and conflicts with the PRD and the vision code
+
+Things to remember:
+- Bins hold random bricks, so bricks need spreading out, not single file.
+- Conveyors are bought, never printed. Keep the design simple, with no shrouding.
+- The feeder moves several bricks at once, some overlapping. The current AUTO mode expects one still, centred brick.
+- The PRD says 30 bricks per box and a Raspberry Pi. The machine is designed for 80 to 100 and a PC with USB relays. This is not settled.
+- `mechanical/cad/` is the source. After changing it, export the STEP, STL and 3MF files again.
+
 ## References
 
 See project documentation:

@@ -125,6 +125,12 @@ Three-state workflow displayed on dashboard:
 - Training logs streaming
 - Settings persistence
 
+## Mechanical Design
+
+The machine that feeds bricks past the camera and into numbered bins: a printed hopper, two bought conveyors and a webcam. It is designed and simulated, but not built.
+
+Start with [mechanical/README.md](./mechanical/README.md), then [mechanical/docs/OPEN_ITEMS.md](./mechanical/docs/OPEN_ITEMS.md) for what to do next.
+
 ## Documentation
 
 - **[CLAUDE.md](./CLAUDE.md)** - Comprehensive development guide and API reference

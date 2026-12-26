@@ -1,0 +1,24 @@
+partdown 3
+part "USB relay" {
+  material "FR4" (density: 1850 kg/m3)
+  color "#2456a6"
+  bought
+  designation "USB relay module, 1 channel, 5 V, contacts rated 10 A at 30 V DC"
+  // rough: only the board's outline comes from a listing.
+  sketch board_plan on xy(4 mm) { board = rect(56.5 mm, 24.9 mm, corner: 1.5 mm) }
+  board = extrude(board_plan, 1.6 mm)
+  // Foam tape keeps the solder joints off the bench.
+  sketch tape_plan on xy { tape = rect(50 mm, 18 mm) }
+  tape = extrude(tape_plan, 4.2 mm)
+  color tape "#e9e6df"
+  sketch relay_plan on board.top { can = rect(19 mm, 15.5 mm, center: [2 mm, 0]) }
+  can = extrude(relay_plan, 15.5 mm)
+  color can "#1f5fc0"
+  sketch terminal_plan on board.top { block = rect(8 mm, 15.5 mm, center: [23 mm, 0]) }
+  terminal = extrude(terminal_plan, 10 mm)
+  color terminal "#3f9a56"
+  sketch usb_plan on board.top { plug = rect(18 mm, 12 mm, center: [-27 mm, 0]) }
+  plug = extrude(usb_plan, 4.5 mm)
+  color plug "#c5c8cc"
+  frame bench = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

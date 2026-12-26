@@ -1,0 +1,51 @@
+partdown 3
+part "Hopper" {
+  material "PETG"
+  color "#f3ede0"
+  made by print(walls: 3, infill: 15)
+  or made by print(process: "SLS"), material "PA12"
+  param mouth = 26 mm in 20..36 mm "Mouth height above the belt"
+  param plate_drop = 4 mm in 0..12 mm "Side plate top, below the belt"
+  param saddle = 104.4 mm in 98..112 mm "Room for the conveyor"
+  param lane = 76 mm in 70..78 mm "Lane width"
+  param length = 150 mm in 110..165 mm "Length inside"
+  param flare = 45 mm in 25..48 mm "Flare on each side"
+  param high = 150 mm in 110..160 mm "Height above the belt"
+  let t = 2 mm
+  let r = lane / 2 + t / 2
+  let s = saddle / 2 + t / 2
+
+  // The sides drop straight to the belt, then flare out to hold about two litres.
+  sketch side_plan on yz(-t) {
+    side = stroke([[r, 1 mm], [r, 40 mm], [r + flare, high]], width: t)
+    sides = (side + mirror(side, across: y)) & rect(400 mm, high - 1 mm, center: [0, high / 2 + 0.5 mm])
+  }
+  sides = extrude(side_plan, length + 2 * t)
+
+  // The back wall closes the hopper right down to the belt.
+  sketch back_plan on yz(-t) { panel = polygon([[-r, 1 mm], [r, 1 mm], [r, 40 mm], [r + flare, high], [-r - flare, high], [-r, 40 mm]]) }
+  back_wall = extrude(back_plan, t)
+
+  // The front wall stops above the belt, and this gap is the mouth.
+  sketch front_plan on yz(length) { panel = polygon([[-r, mouth], [r, mouth], [r, 40 mm], [r + flare, high], [-r - flare, high], [-r, 40 mm]]) }
+  front_wall = extrude(front_plan, t)
+
+  // The skirts straddle the conveyor. They slope out at 45 degrees, so they print without supports.
+  sketch skirt_plan on yz(-t) {
+    skirt = stroke([[r, 14 mm], [s, 14 mm - (s - r)], [s, -20 mm]], width: t)
+    skirts = skirt + mirror(skirt, across: y)
+  }
+  skirts = extrude(skirt_plan, length + 2 * t)
+
+  // These feet rest on the conveyor's side plates and hold the hopper 1 mm clear of the belt.
+  // rough: the side plate's height is a guess, so measure it and set Side plate top.
+  sketch foot_plan on yz(8 mm) {
+    foot = polygon([[r + 3 mm, 1 mm - plate_drop], [s, 1 mm - plate_drop], [s, 14.5 mm - (s - r)], [r + 3 mm, 11.5 mm]])
+    feet = foot + mirror(foot, across: y)
+  }
+  feet = extrude(foot_plan, 6 mm)
+  more_feet = repeat(feet, count: 3, by: [(length - 22 mm) / 2, 0, 0])
+
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame print_bed = place(sides.top, at: [0, 0])
+}

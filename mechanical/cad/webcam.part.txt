@@ -1,0 +1,39 @@
+partdown 3
+part "Webcam on a gooseneck" {
+  material "ABS"
+  color "#2b2d30"
+  bought
+  designation "1080p USB webcam on a flexible gooseneck with a spring clamp"
+  // rough: a common clamp-on webcam. The clamp, neck and head sizes are guesses.
+  param grip = 4 mm in 2..20 mm "Ledge thickness"
+  param rise = 105 mm in 40..200 mm "Height of the lens above the ledge"
+  param reach = 80 mm in 50..200 mm "Reach over the belt"
+
+  // The clamp bites the ledge's edge from both sides.
+  sketch jaw_plan on yz(-14 mm) {
+    top_jaw = rect(46 mm, 8 mm, center: [8 mm, 4 mm], corner: 2 mm)
+    back = rect(10 mm, grip + 34 mm, center: [26 mm, 8 mm - (grip + 34 mm) / 2], corner: 2 mm)
+    low_jaw = rect(40 mm, 8 mm, center: [11 mm, -grip - 18 mm], corner: 2 mm)
+    jaws = top_jaw + back + low_jaw
+  }
+  jaws = extrude(jaw_plan, 28 mm)
+  sketch screw_plan on xy(-grip - 16 mm) { rod = circle(d: 8 mm, center: [0, 2 mm]) }
+  rod = extrude(screw_plan, 15 mm)
+  sketch pad_plan on xy(-grip - 4 mm) { pad = circle(d: 18 mm, center: [0, 2 mm]) }
+  pad = extrude(pad_plan, 4 mm)
+  sketch knob_plan on xy(-grip - 21 mm) { knob = spin(circle(d: 9 mm, center: [8 mm, 0]), count: 5) + circle(d: 18 mm) }
+  knob = extrude(knob_plan, 10 mm, down: true)
+
+  // The neck bends by hand and stays put.
+  neck = tube(along: spline([[0, 18 mm, 4 mm], [0, 26 mm, rise * 0.55], [0, 10 mm, rise + 40 mm], [0, -reach * 0.5, rise + 72 mm], [0, -reach, rise + 48 mm], [0, -reach, rise + 22 mm]]), d: 9 mm)
+  color neck "#5a5e63"
+
+  // The camera head looks straight down.
+  sketch head_plan on xy(rise + 2 mm) { head = circle(d: 52 mm, center: [0, -reach]) }
+  head = extrude(head_plan, 24 mm)
+  soft = fillet(edges(head.end, head.sides), 6 mm)
+  sketch lens_plan on xy(rise) { lens = circle(d: 20 mm, center: [0, -reach]) }
+  lens = extrude(lens_plan, 3 mm)
+  color lens.start "#6f8fb0"
+  frame bench = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

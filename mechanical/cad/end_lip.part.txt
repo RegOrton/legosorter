@@ -1,0 +1,22 @@
+partdown 3
+part "End lip" {
+  material "PETG"
+  color "#e8743b"
+  made by print(walls: 3, infill: 15)
+  or made by print(process: "SLS"), material "PA12"
+  param width = 98 mm in 80..110 mm "Width"
+  param gap = 1.2 mm in 0.8..3 mm "Gap to the belt"
+  param tape = 2 mm in 1..3 mm "Foam tape thickness"
+
+  // The slope catches small pieces that cling to the roller, and tips them past the bin's rim.
+  // The upright tapes onto the ends of the conveyor's side plates.
+  sketch profile on xz(width / 2) {
+    slope = polygon([[gap, -9 mm], [13.5 mm, -18 mm], [12 mm, -19.6 mm], [tape + 2 mm, -13.6 mm], [gap, -11.6 mm]])
+    upright = rect(2 mm, 48 mm, center: [tape + 1 mm, -35 mm])
+    outline = slope + upright
+  }
+  body = extrude(profile, width, down: true)
+  // This gap keeps the upright off the belt where it wraps the roller.
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(body.start, at: [0, 0])
+}

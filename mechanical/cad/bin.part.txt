@@ -1,0 +1,26 @@
+partdown 3
+part "Stackable picking bin" {
+  material "PP"
+  color "#7b8288"
+  bought
+  designation "Open-front stacking picking bin, 1 litre, about {length:mm} deep x {width:mm} wide x {high:mm} mm high, with a label slot"
+  // rough: only the outside sizes come from a listing. The scoop, walls and stacking rims are guesses.
+  param length = 165 mm in 120..220 mm "Depth, back to front"
+  param width = 100 mm in 90..180 mm "Width"
+  param high = 75 mm in 40..80 mm "Height"
+  let scoop = high * 0.53
+  let half = length / 2
+
+  // The scooped front lets a hand in when the bins are stacked.
+  sketch side_view on yz(-width / 2) { side = polygon([[half - 3 mm, 0], [half, high], [-half + 48 mm, high], [-half + 20 mm, scoop], [-half, scoop], [-half + 5 mm, 0]]) }
+  body = extrude(side_view, width)
+  corners = fillet(edges(body.side(side.edge[0]) + body.side(side.edge[4]), body.start + body.end), 6 mm)
+  hollow = shell(open: body.side(side.edge[1]) + body.side(side.edge[2]) + body.side(side.edge[3]), wall: 2 mm)
+
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame front = place(origin: [0, -half + 2.5 mm, scoop / 2 - 1 mm], z: [0, -1, -0.126], x: [1, 0, 0])
+  frame line = place(origin: [0, 0, 0], z: [0, -1, 0], x: [1, 0, 0])
+  // The next bins stand back to front with this one, so each back closes the scoop before it.
+  frame slot_1 = place(origin: [0, length + 0.6 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame slot_2 = place(origin: [0, -length - 0.6 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

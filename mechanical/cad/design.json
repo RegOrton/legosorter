@@ -1,0 +1,33 @@
+{
+ "v": 1,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-26T09:12:00Z"
+ },
+ "title": "Two-belt brick feeder",
+ "units": "metric",
+ "couldInjure": true,
+ "risks": [],
+ "suggest": [
+  {
+   "title": "Try it",
+   "about": "Fill a bin, then swap in the next"
+  },
+  {
+   "title": "Build it",
+   "about": "Print, buy, tape together"
+  },
+  {
+   "title": "Plan wiring",
+   "about": "PC, two relays, webcam, belts"
+  },
+  {
+   "title": "Estimate time",
+   "about": "Hours to log the whole pile"
+  },
+  {
+   "title": "Check camera",
+   "about": "Estimate pixels on each brick"
+  }
+ ]
+}

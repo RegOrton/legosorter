@@ -1,0 +1,31 @@
+partdown 3
+part "Side strip" {
+  material "PETG"
+  color "#e8743b"
+  made by print(walls: 3, infill: 15)
+  or made by print(process: "SLS"), material "PA12"
+  param length = 176 mm in 100..178 mm "Length"
+  param high = 30 mm in 12..40 mm "Height above the belt"
+  param plate_drop = 4 mm in 0..12 mm "Side plate top, below the belt"
+  param saddle = 104.4 mm in 98..112 mm "Room for the conveyor"
+  param lane = 76 mm in 70..78 mm "Lane width"
+  let t = 2 mm
+  let r = lane / 2 + t / 2
+  let s = saddle / 2 + t / 2
+
+  // An upside-down channel hooks over one side plate. Its inner wall keeps bricks on the belt.
+  sketch wall_plan on yz { wall = rect(s - r + t, t, center: [(r + s) / 2, high + 1 mm]) + rect(t, high + 1 mm, center: [r, (high + 3 mm) / 2]) }
+  wall = extrude(wall_plan, length)
+
+  // The outer skirt takes the foam tape. It is shorter, to miss the bolts at the end rollers.
+  sketch skirt_plan on yz(36 mm) { skirt = rect(t, high + 22 mm, center: [s, (high - 18 mm) / 2]) }
+  skirt = extrude(skirt_plan, length - 72 mm)
+
+  // These feet rest on the side plate and hold the wall 1 mm clear of the belt.
+  sketch foot_plan on yz(36 mm) { foot = rect(s - r - 3 mm, high + plate_drop, center: [(r + 3 mm + s) / 2, (high + 2 mm - plate_drop) / 2]) }
+  foot = extrude(foot_plan, 3 mm)
+  other_foot = repeat(foot, count: 2, by: [length - 75 mm, 0, 0])
+
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
+  frame print_bed = place(wall.top, at: [0, 0])
+}

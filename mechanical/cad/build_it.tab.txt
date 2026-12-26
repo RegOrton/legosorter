@@ -1,0 +1,263 @@
+{
+ "title": "Build it",
+ "about": "Print five shapes, tape them onto three bought belts",
+ "show": "build",
+ "format": "4.159",
+ "buy": [
+  {
+   "name": "{material} filament, warm white and orange",
+   "parts": [
+    "hopper.part",
+    "strip.part",
+    "drop_guard.part",
+    "riser.part",
+    "end_lip.part"
+   ],
+   "note": "About {parts.mass as mass} in all, for: {parts}. Any one color works.",
+   "inputs": [
+    "material = PLA or PETG or ABS"
+   ]
+  },
+  {
+   "name": "Double-sided foam tape, 2 mm thick, about 15 mm wide, 5 m",
+   "count": 1,
+   "note": "Holds the hopper, strips, guards, lip, stands and relays. There are no screws."
+  },
+  {
+   "name": "Two-core wire, 0.5 mm², 2 m",
+   "count": 1,
+   "note": "Runs from the slow belt's and the bin belt's motor wires to their relays."
+  },
+  {
+   "name": "USB cables for the relays",
+   "count": 2,
+   "note": "Usually the square printer kind. Check your relay's socket."
+  },
+  {
+   "name": "Desk lamp, white light",
+   "count": 1,
+   "note": "Any lamp that you have. A clip-on one can grip the front guard's ledge."
+  },
+  {
+   "name": "More bins and barcode stickers",
+   "count": 1,
+   "note": "One bin and sticker for every 100 bricks. The design counts two of each. Takeaway tubs up to 75 mm tall also fit under the lip, but a 650 ml one overflowed at 100 bricks in a simulation."
+  }
+ ],
+ "tools": [
+  "Ruler",
+  "Scissors",
+  "Wire strippers and a small screwdriver"
+ ],
+ "inputs": [
+  "main.belt = 73 mm",
+  "hopper.plate_drop = 4 mm",
+  "strip.plate_drop = 4 mm",
+  "drop_guard.plate_drop = 4 mm",
+  "bin.width <= 102 mm",
+  "60 mm <= bin.high <= 76 mm"
+ ],
+ "flexible": [
+  "slow_seam",
+  "fast_seam",
+  "tub_seam"
+ ],
+ "before": [
+  {
+   "title": "Measure a conveyor and a bin first",
+   "note": "The sizes here come from shop listings, so check yours before you print anything.\nOutside width: the hopper, strips and guards suit {hopper.saddle - 6 mm as length} to {hopper.saddle - 2 mm as length}.\nBelt width: at least 79 mm.\nBelt height above its base: {main.belt as length} here. The stands follow it.\nStep from the belt's top down to the side plate's top: {hopper.plate_drop as length} here. If yours differs, set Side plate top in the hopper, the strip and the guard.\nEnds: the side plates should end level with the belt, because the lip tapes onto them.\nBin: {bin.length as length} deep, {bin.width as length} wide and {bin.high as length} high here. The stands follow its height."
+  }
+ ],
+ "steps": [
+  {
+   "title": "Put the slow belt on the tall stands",
+   "note": "Stick foam tape on both tall seats.\nSet one stand near each end, with the front one's lugs pointing toward the bins.\nLower the conveyor in with its motor at the far end. It should stick out {slow_belt.xmax - fast_belt.xmin as length} past the front stand's lugs.",
+   "moves": [
+    {
+     "add": "trestle_back",
+     "on": "trestle_front",
+     "from": "-x"
+    },
+    {
+     "add": "slow_belt",
+     "on": "trestle_front",
+     "from": "+z"
+    },
+    {
+     "add": "slow_seam",
+     "on": "slow_belt",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Slide the fast belt underneath",
+   "note": "Tape a short stand under each end of the fast belt. The first sits level with the end, and the second about 16 mm in from the other end.\nSlide it under the slow belt until its first stand touches the tall stand's two lugs.\nThe slow belt should hang about 4 mm above it. Tape all four stands to the bench.",
+   "moves": [
+    {
+     "add": "fast_stand_front",
+     "on": "trestle_front",
+     "from": "+x"
+    },
+    {
+     "add": "fast_belt",
+     "on": "fast_stand_front",
+     "from": "+x"
+    },
+    {
+     "add": "fast_stand_back",
+     "on": "fast_belt",
+     "from": "-z"
+    },
+    {
+     "add": "fast_seam",
+     "on": "fast_belt",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Tape the hopper onto the slow belt",
+   "note": "Stick tape along the inside of both skirts, and leave its backing on.\nLower the hopper until its feet rest on the side plates.\nCheck that its walls clear the belt by about 1 mm. Then peel and press.",
+   "moves": [
+    {
+     "add": "hopper",
+     "on": "slow_belt",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Hook the guards and strips on",
+   "note": "Tape the inside of each skirt as before.\nHook each piece over a side plate, with its feet resting on the plate.\nThe two tall guards go right at the drop. Two strips go before them on the slow belt, and two after them on the fast one.",
+   "moves": [
+    {
+     "add": "slow_strip_back",
+     "on": "slow_belt",
+     "from": "+z"
+    },
+    {
+     "add": "slow_strip_front",
+     "on": "slow_belt",
+     "from": "+z"
+    },
+    {
+     "add": "guard_back",
+     "on": "fast_belt",
+     "from": "+z"
+    },
+    {
+     "add": "guard_front",
+     "on": "fast_belt",
+     "from": "+z"
+    },
+    {
+     "add": "fast_strip_back",
+     "on": "fast_belt",
+     "from": "+z"
+    },
+    {
+     "add": "fast_strip_front",
+     "on": "fast_belt",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Tape the lip across the fast belt's end",
+   "note": "Tape its upright to the ends of the two side plates, with the slope pointing down and away.\nLeave about 1 mm between the slope's top edge and the belt. Turn the belt by hand to check that it never rubs.\nWithout this lip, small pieces fall down the gap.",
+   "moves": [
+    {
+     "add": "end_lip",
+     "on": "fast_belt",
+     "from": "+x"
+    }
+   ]
+  },
+  {
+   "title": "Clip the webcam to the back guard",
+   "note": "Let its clamp bite the ledge on the back guard.\nBend the neck until the lens looks straight down at the drop, about 20 cm above the fast belt.\nFocus it by turning the lens. The picture should show the whole width between the guards.",
+   "moves": [
+    {
+     "add": "webcam",
+     "on": "guard_back",
+     "from": "+y"
+    }
+   ]
+  },
+  {
+   "title": "Set the bin belt across the end",
+   "note": "Slide it in until it is about 1 mm from the lip. Its motor goes at the front.\nLeave room for one bin behind the lip and one in front of it. Tape it to the bench.",
+   "moves": [
+    {
+     "add": "tub_belt",
+     "on": "fast_belt",
+     "from": "+x"
+    },
+    {
+     "add": "tub_seam",
+     "on": "tub_belt",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Label the bins and line them up",
+   "note": "Stick a barcode on each scooped front.\nSet one bin under the lip and the next behind it, touching, with both fronts toward you.\nKeep them in number order. Then the program knows which is next, with nothing to scan.\nThe place in front stays empty for the first full bin.",
+   "moves": [
+    {
+     "add": "label[0]",
+     "on": "bin[0]",
+     "from": "-y"
+    },
+    {
+     "add": "label[1]",
+     "on": "bin[1]",
+     "from": "-y"
+    },
+    {
+     "add": "bin[0]",
+     "on": "tub_belt",
+     "from": "-y"
+    },
+    {
+     "add": "bin[1]",
+     "on": "tub_belt",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Wire the two relays",
+   "note": "Unplug everything first.\nStick both relays down on foam tape, so their undersides touch nothing.\nCut one of the two wires between the slow belt's speed knob and its motor. Join both ends to one relay's COM and NO screws with the two-core wire.\nDo the same with the bin belt and the other relay.\nPlug the relays and webcam into your PC. The fast belt needs no wiring.",
+   "moves": [
+    {
+     "add": "relay",
+     "on": "hopper",
+     "from": "+z"
+    },
+    {
+     "add": "tub_relay",
+     "on": "hopper",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Light the belt",
+   "note": "Point the lamp at the drop from the side, not straight down, to cut glare on shiny bricks."
+  },
+  {
+   "title": "Program the feed rules",
+   "note": "Run the fast belt flat out and the slow belt at its slowest.\nStop the slow belt as soon as the webcam sees a brick in the first 60 mm after the drop.\nStart it again once that patch has been clear for 0.4 s.\nIf the patch stays blocked for 5 s, beep. A brick may be stuck at the drop.\nCount each brick once, as it leaves the guards.\nIf bricks overlap in the picture, mark that bin for a recount.\nThis program is not included."
+  },
+  {
+   "title": "Program the bin swap",
+   "note": "At 100 bricks, stop the slow belt.\nWait until the last brick has been out of the guards for 7 s, so the fast belt is empty.\nRun the bin belt for as long as it takes to move one bin, {bin.length as length}. At 40 mm/s that is about {bin.length / 40 mm * 1 s as time}.\nThen start the slow belt again, and count into the next number.\nA brick or two may land after the hundredth. Log them in that bin.\nIn a simulation, 100 bricks heaped up to the rim of a 1 litre bin and 80 fitted with room to spare, so use 80 if yours look too full.\nBefore each later swap, stop and beep until the full bin at the front is lifted off and an empty one is added behind."
+  },
+  {
+   "title": "Try it with ten bricks",
+   "note": "Run it empty for five minutes and check that nothing rubs.\nSet the count to five, tip in ten bricks, and watch one swap.\nIf the next bin stops off center, change the bin belt's run time.\nKeep fingers, hair and sleeves away from the belt ends while it runs."
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+partdown 3
+part "Belt splice" {
+  material "PVC" (density: 1380 kg/m3)
+  color "#b9bcbb"
+  bought
+  designation ""
+  // The glued splice of the bought belt. It moves with the belt, which shows that it runs.
+  sketch plan on xy { bar = polygon([[-9 mm, -37 mm], [-7 mm, -37 mm], [9 mm, 37 mm], [7 mm, 37 mm]]) }
+  bar = extrude(plan, 0.3 mm)
+  frame along = place(origin: [0, 0, 0], z: [1, 0, 0], x: [0, 1, 0])
+}

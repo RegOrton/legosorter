@@ -1,0 +1,16 @@
+partdown 3
+part "Barcode label" {
+  material "Paper" (density: 900 kg/m3)
+  color "#ffffff"
+  bought
+  designation "Barcode sticker, about 60 x 32 mm"
+  sketch plan on xy { tag = rect(60 mm, 32 mm, corner: 2 mm) }
+  tag = extrude(plan, 0.4 mm)
+  sketch bar_plan on tag.top { bars = rect(1.6 mm, 15 mm, center: [-23.2 mm, 4 mm]) + rect(1.6 mm, 15 mm, center: [-20.0 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [-17.2 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [-15.6 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [-13.2 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [-11.6 mm, 4 mm]) + rect(2.4 mm, 15 mm, center: [-9.2 mm, 4 mm]) + rect(2.4 mm, 15 mm, center: [-6.0 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [-2.8 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [-0.4 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [1.2 mm, 4 mm]) + rect(1.6 mm, 15 mm, center: [3.2 mm, 4 mm]) + rect(2.4 mm, 15 mm, center: [6.0 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [8.4 mm, 4 mm]) + rect(2.4 mm, 15 mm, center: [10.8 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [13.2 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [14.8 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [16.4 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [18.0 mm, 4 mm]) + rect(1.6 mm, 15 mm, center: [20.0 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [22.0 mm, 4 mm]) + rect(0.8 mm, 15 mm, center: [23.6 mm, 4 mm]) }
+  bars = extrude(bar_plan, 0.2 mm)
+  color bars "#17181a"
+  sketch text_plan on tag.top { words = text("BIN", height: 5 mm, font: bold, at: [0, -12 mm], align: center) }
+  words = extrude(text_plan, 0.2 mm)
+  color words "#17181a"
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}
