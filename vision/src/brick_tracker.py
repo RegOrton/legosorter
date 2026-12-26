@@ -8,6 +8,8 @@ two pictures taken far apart on the belt: the camera sees a different side each 
 import cv2
 import numpy as np
 
+from brick_size import find_outline
+
 
 def crop_brick(frame, box, fill=0.85):
     """Square crop centred on a brick, whose long side covers `fill` of the crop."""
@@ -40,6 +42,7 @@ class Track:
         self.classified = False
         self.first_view = None  # (center, crop)
         self.last_view = None
+        self.sizes = []  # (long side, short side) in pixels, one per frame
         self.cut_off_view = None  # only used if the brick is never fully visible
 
     def predicted(self):
@@ -50,6 +53,10 @@ class Track:
         if self.first_view is None:
             return 0.0
         return float(np.linalg.norm(self.last_view[0] - self.first_view[0]))
+
+    def size(self):
+        """Typical (long side, short side) in pixels, or None if it was never fully visible and clear."""
+        return tuple(np.median(self.sizes, axis=0)) if self.sizes else None
 
     def views(self, min_separation):
         """The best pictures of this brick: two if they were taken far enough apart, else one."""
@@ -176,14 +183,18 @@ class BrickTracker:
         box, (left, top, right, bottom) = track.box, belt
         cut_off = (box['x'] <= left + 2 or box['y'] <= top + 2 or
                    box['x'] + box['width'] >= right - 2 or box['y'] + box['height'] >= bottom - 2)
+        outline = None if track.classified else find_outline(frame, box)
+        crop = crop_brick(frame, outline[1] if outline else box)
         if cut_off:
             if track.first_view is None and (track.cut_off_view is None or box['area'] > track.cut_off_view[0]):
-                track.cut_off_view = (box['area'], crop_brick(frame, box))
+                track.cut_off_view = (box['area'], crop)
             return
-        view = (track.center.copy(), crop_brick(frame, box))
+        view = (track.center.copy(), crop)
         if track.first_view is None:
             track.first_view = view
         track.last_view = view
+        if outline:
+            track.sizes.append(outline[0])
 
     def _ready(self, track, gone, width):
         if track.hits < self.min_hits:

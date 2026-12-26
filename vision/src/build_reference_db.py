@@ -1,5 +1,5 @@
 """
-Build the reference database: one averaged embedding per part.
+Build the reference database: one averaged embedding per part, and how large the part can look.
 
 Training does this by itself when it finishes. Run this script only to rebuild the
 database for an existing model, for example after adding photos.
@@ -12,7 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
-from training_data import RenderSource, base_dir, embed
+import brick_size
+from training_data import RenderSource, base_dir, embed, find_part_files, ldraw_dir
 
 logger = logging.getLogger(__name__)
 
@@ -30,12 +31,23 @@ def reference_embeddings(model, source, device, samples_per_part=SAMPLES_PER_PAR
     return np.array(rows)
 
 
+def part_sizes(parts):
+    """How large each part can look, in mm: shape (parts, samples, 2). NaN for parts without an LDraw file."""
+    sizes = np.full((len(parts), brick_size.SAMPLES, 2), np.nan, np.float32)
+    for i, part in enumerate(parts):
+        try:
+            sizes[i] = brick_size.outline_sizes(*brick_size.load_shape(find_part_files([part])[part], ldraw_dir()))
+        except ValueError as e:
+            logger.warning(f"No size for {part}: {e}")
+    return sizes
+
+
 def save_reference_db(path, parts, embeddings, samples_per_part=SAMPLES_PER_PART):
     """Write the database in one step, so a reader never sees half a file."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     unfinished = path.with_suffix(".part.npz")
-    np.savez(str(unfinished), part_ids=list(parts), embeddings=embeddings,
+    np.savez(str(unfinished), part_ids=list(parts), embeddings=embeddings, sizes=part_sizes(parts),
              metadata=[{"num_views": samples_per_part} for _ in parts])
     os.replace(unfinished, path)
 

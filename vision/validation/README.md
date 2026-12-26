@@ -36,6 +36,7 @@ Results go to `output/validation/<time>/report.html` and `report.json`. A newly 
 The report also shows, without a pass mark:
 - accuracy from one perfect crop, which shows whether the model or the engine is at fault
 - one view against two (below)
+- accuracy by looks alone, and with brick size
 - brick colours the detector cannot see on each belt colour
 
 ## Two views

@@ -9,6 +9,7 @@ import torch.nn as nn
 import torchvision.transforms as transforms
 from model import LegoEmbeddingNet
 from background_diff_detector import BackgroundDiffDetector
+from brick_size import find_outline, size_scores
 from brick_tracker import BrickTracker, crop_brick
 from settings_manager import get_settings_manager
 import cv2
@@ -41,6 +42,10 @@ class LegoClassifier(nn.Module):
         embeddings = self.embedder(x)
         logits = self.classifier(embeddings)
         return logits, embeddings
+
+
+# Training compares embeddings at this scale, so similarity * SCALE is a log-probability up to a constant
+SCALE = 16.0
 
 
 class InferenceMode(Enum):
@@ -136,6 +141,9 @@ class InferenceEngine:
         else:
             logger.info("No saved calibration found - calibration required")
 
+        # Width of belt the picture shows, in mm. Brick size is ignored until this has been calibrated
+        self.frame_width_mm = settings_manager.get("frame_width_mm")
+
         # Follows each brick so it is classified once, from two views where possible
         self.tracker = BrickTracker()
 
@@ -173,7 +181,8 @@ class InferenceEngine:
             self.reference_db = {
                 'part_ids': data['part_ids'].tolist(),
                 'embeddings': data['embeddings'],
-                'metadata': data['metadata'].tolist() if 'metadata' in data else []
+                'metadata': data['metadata'].tolist() if 'metadata' in data else [],
+                'sizes': data['sizes'] if 'sizes' in data else None
             }
             logger.info(f"Loaded reference database with {len(self.reference_db['part_ids'])} parts")
             logger.info(f"Parts: {', '.join(self.reference_db['part_ids'][:10])}...")
@@ -181,8 +190,23 @@ class InferenceEngine:
             logger.error(f"Failed to load reference database: {e}")
             self.reference_db = None
 
-    def _find_nearest_neighbor(self, embedding):
-        """Find nearest neighbor in reference database using cosine similarity."""
+    def _size_mm(self, size_px, frame_width):
+        """Convert a measured size to mm, or None if there is no measurement or calibration."""
+        if size_px is None or not self.frame_width_mm:
+            return None
+        return tuple(float(s) * self.frame_width_mm / frame_width for s in size_px)
+
+    def _find_nearest_neighbor(self, embedding, size_mm=None):
+        """
+        Find the best part in the reference database.
+
+        Args:
+            embedding: Embedding of the brick
+            size_mm: Its measured (long side, short side). If given, parts that cannot look that size lose out
+
+        Returns:
+            Tuple of (part id, cosine similarity to that part)
+        """
         if self.reference_db is None:
             return None, 0.0
 
@@ -198,7 +222,10 @@ class InferenceEngine:
         similarities = np.dot(ref_embeddings_norm, embedding_norm)
 
         # Find best match
-        best_idx = np.argmax(similarities)
+        scores = similarities * SCALE
+        if size_mm is not None and self.reference_db.get('sizes') is not None:
+            scores = scores + size_scores(size_mm, self.reference_db['sizes'])
+        best_idx = np.argmax(scores)
         best_similarity = similarities[best_idx]
         best_part = self.reference_db['part_ids'][best_idx]
 
@@ -226,6 +253,39 @@ class InferenceEngine:
         else:
             self.state.calibration_status = "Calibration failed"
             return False, "Failed to calibrate background"
+
+    def calibrate_size(self, frames, length_mm, samples):
+        """
+        Learn how much belt the picture shows, from a brick of known size.
+
+        The brick must lie flat near the centre, with its long side running across the picture.
+
+        Args:
+            frames: A few pictures of it (BGR)
+            length_mm: Its real long side
+            samples: Outline sizes of the part, to check that this is the right brick
+
+        Returns:
+            Tuple of (success, message)
+        """
+        if not self.state.is_calibrated:
+            return False, "Calibrate the background first"
+        found = []
+        for frame in frames:
+            boxes = [b for b in self.detector.detect(frame)[0] if not b['touches_edge']]
+            if len(boxes) == 1:
+                outline = find_outline(frame, boxes[0])
+                if outline:
+                    found.append(outline[0])
+        if len(found) < max(len(frames) // 2, 1):
+            return False, "Could not measure the brick. Put exactly one near the centre, in a colour that stands out"
+        size = np.median(found, axis=0)
+        mm_per_pixel = length_mm / size[0]
+        if size_scores(size * mm_per_pixel, samples[None])[0] < np.log(1.0):
+            return False, "That does not have the shape of this part lying flat. Check the part and turn it sideways"
+        self.frame_width_mm = float(mm_per_pixel * frames[0].shape[1])
+        logger.info(f"Size calibrated: the picture shows {self.frame_width_mm:.0f} mm of belt")
+        return True, f"The picture shows {self.frame_width_mm:.0f} mm of belt"
 
     def recalibrate_background(self):
         """Reset calibration."""
@@ -307,7 +367,7 @@ class InferenceEngine:
         with torch.no_grad():
             return self.model(batch.to(self.device)).cpu().numpy()
 
-    def _run_classifier(self, image, more_views=(), track_id=None):
+    def _run_classifier(self, image, more_views=(), track_id=None, size_mm=None):
         """
         Classify one brick by nearest-neighbor search in embedding space.
 
@@ -315,13 +375,14 @@ class InferenceEngine:
             image: Crop of the brick (BGR)
             more_views: Further crops of the same brick, seen from other angles
             track_id: The tracker's number for this brick
+            size_mm: Measured (long side, short side) of the brick, if known
         """
         try:
             # Averaging the unit-length embeddings averages each part's similarity over the views
             embedding = self._embed([image, *more_views]).mean(axis=0)
 
             # Find nearest neighbor in reference database
-            part_id, similarity = self._find_nearest_neighbor(embedding)
+            part_id, similarity = self._find_nearest_neighbor(embedding, size_mm)
 
             if part_id is not None:
                 # Use nearest-neighbor result
@@ -332,6 +393,7 @@ class InferenceEngine:
                     'probabilities': [],  # Not applicable for nearest-neighbor
                     'views': 1 + len(more_views),
                     'track_id': track_id,
+                    'size_mm': [round(s, 1) for s in size_mm] if size_mm else None,
                     'timestamp': time.time()
                 }
             else:
@@ -343,6 +405,7 @@ class InferenceEngine:
                     'probabilities': [],
                     'views': 1 + len(more_views),
                     'track_id': track_id,
+                    'size_mm': [round(s, 1) for s in size_mm] if size_mm else None,
                     'timestamp': time.time()
                 }
 
@@ -369,7 +432,9 @@ class InferenceEngine:
             return self._run_classifier(frame)
         cx, cy = frame.shape[1] / 2, frame.shape[0] / 2
         box = min(bounding_boxes, key=lambda b: (b['center_x'] - cx) ** 2 + (b['center_y'] - cy) ** 2)
-        return self._run_classifier(crop_brick(frame, box), track_id=box.get('track_id'))
+        outline = find_outline(frame, box)
+        size_mm = self._size_mm(outline[0], frame.shape[1]) if outline else None
+        return self._run_classifier(crop_brick(frame, outline[1] if outline else box), track_id=box.get('track_id'), size_mm=size_mm)
 
     def _process_frame(self, frame):
         """Process a single frame for inference logic."""
@@ -393,7 +458,7 @@ class InferenceEngine:
                 for track in ready:
                     min_separation = self.tracker.view_separation * frame.shape[1]
                     first, *others = track.views(min_separation)
-                    self._run_classifier(first, others, track.id)
+                    self._run_classifier(first, others, track.id, self._size_mm(track.size(), frame.shape[1]))
 
                 visible = [t for t in self.tracker.tracks if t.hits >= self.tracker.min_hits]
                 if any(not t.classified for t in visible):

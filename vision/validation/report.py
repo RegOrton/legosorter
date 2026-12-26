@@ -75,6 +75,9 @@ def write_report(out, run):
                 *([["One view, cropped to the box the detector found", (r["two_view"]["accuracy"].get("centre"))]]
                   if r.get("two_view") and "centre" in r["two_view"]["accuracy"] else []),
                 ["One view, cropped to the brick's true outline", r["accuracy_if_cropped"]]]))
+        if "moving_accuracy_without_size" in r:
+            p.append("<h3>What brick size adds (belt that never stops)</h3>" + _table(["Decided by", "Accuracy"], [
+                ["Looks alone", r["moving_accuracy_without_size"]], ["Looks and size", r["moving_accuracy"]]]))
         if r.get("hidden_colours"):
             p.append("<h3>Brick colours the detector misses</h3>" + _table(["Belt", "Missed"], list(r["hidden_colours"].items())))
         if "model" in r:

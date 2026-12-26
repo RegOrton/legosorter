@@ -177,7 +177,7 @@ Training does this when it finishes. To rebuild it for an existing model, for ex
 docker-compose exec vision python3 src/build_reference_db.py
 ```
 
-`vision/output/reference_db.npz` contains `part_ids`, `embeddings` (one averaged 128-number embedding per part) and `metadata`.
+`vision/output/reference_db.npz` contains `part_ids`, `embeddings` (one averaged 128-number embedding per part), `sizes` (how large each part can look, in mm) and `metadata`.
 
 #### Tracking and Two-View Classification
 
@@ -199,6 +199,19 @@ Tell the detector which part of the picture is the belt, so that nothing beside 
 ```bash
 curl -X POST "http://localhost:8000/inference/detector/params?belt_region=0,0.06,1,0.93"
 ```
+
+#### Brick Size
+
+Tells apart parts that look alike but differ in size, such as 2x3 and 2x4 bricks (`brick_size.py`). It is off until calibrated. Calibrate the background, lay one brick flat in the centre with its long side running left to right, then use Settings > Detector > Calibrate Size, or:
+```bash
+curl -X POST "http://localhost:8000/inference/size/calibrate?part=3001"
+```
+
+- The result is the `frame_width_mm` setting: how much belt the picture shows. Repeat this when the camera moves.
+- The size is measured from sharp edges, so shadows do not count, and is the median over all frames in which the brick is fully visible.
+- The reference database holds the sizes at which each part can be seen, worked out from its LDraw shape and the ways it can lie.
+- Size and looks are combined as probabilities. Size alone never rules a part out.
+- It cannot separate parts with the same outline. From straight above, a 2x4 brick looks like a 2x4 plate. A camera at about 45 degrees also sees the height.
 
 **Switch modes**:
 ```bash
@@ -231,6 +244,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`webcam_client.py`** - WebcamClient class for fetching frames from Windows host
 - **`inference.py`** - Real-time inference engine: detect, track, crop, then nearest-neighbor search
 - **`brick_tracker.py`** - Follows each brick across the view, so it is classified once, from two angles where possible
+- **`brick_size.py`** - Measures a brick and compares it with the sizes each part can have
 - **`background_diff_detector.py`** - Background subtraction detector for object detection with calibration persistence
 - **`preprocessor.py`** - Image preprocessing utilities
 - **`ingest_rebrickable.py`** - Downloads LEGO part images from Rebrickable API

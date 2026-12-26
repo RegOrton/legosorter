@@ -13,12 +13,13 @@ from . import metrics
 from .parts import COLORS
 from .photos import load_photos, pairs
 from .pipeline import embed, part_sprite
-from .render import FRAME_H, FRAME_W, Belt, square_crop
+from .render import FRAME_H, FRAME_W, PIXELS_PER_LDU, Belt, square_crop
 
 VIEW_A, CENTRE, VIEW_B = 160, FRAME_W // 2, 480  # belt positions, px
 HOLD_FRAMES = 14
 STEP = 80  # px per frame while a stop-and-go belt runs
 MOVING_STEP = 20  # px per frame on a belt that never stops
+FRAME_WIDTH_MM = FRAME_W / PIXELS_PER_LDU * 0.4  # 1 LDU is 0.4 mm
 GAP = 12  # empty frames after a brick, so it counts as gone
 
 
@@ -30,6 +31,18 @@ def make_engine(ctx, checkpoint, reference_db, background):
     engine.detector.calibrate(background, save_to_disk=False)
     engine.state.is_calibrated = True
     return engine
+
+
+def record_looks(engine):
+    """Also keep what the engine would have said without brick size. Returns the growing list."""
+    find, looks = engine._find_nearest_neighbor, []
+
+    def both(embedding, size_mm=None):
+        looks.append(find(embedding)[0])
+        return find(embedding, size_mm)
+
+    engine._find_nearest_neighbor = both
+    return looks
 
 
 def show(engine, frames):
@@ -144,6 +157,8 @@ def check_inference(ctx, checkpoint, reference_db, bricks=40, threshold=0.8, bel
     else:
         belt = Belt(gray=belt_gray, seed=seed)
         engine = make_engine(ctx, checkpoint, reference_db, belt.frame())
+        engine.frame_width_mm = FRAME_WIDTH_MM
+        looks, without_size = record_looks(engine), []
         in_db = set(engine.reference_db["part_ids"])
         lineup = [ctx.parts[i % len(ctx.parts)] for i in range(bricks)]
         lineup += [ctx.unknown[i % len(ctx.unknown)] for i in range(bricks // 4)] if ctx.unknown else []
@@ -161,10 +176,12 @@ def check_inference(ctx, checkpoint, reference_db, bricks=40, threshold=0.8, bel
             frames = [at(x) for x in path_in] + [held[k % 3] for k in range(HOLD_FRAMES)]
             events.append({"truth": truth, "shown": part, "color": COLORS[color][0],
                            "predictions": show(engine, frames + [at(x) for x in path_out] + [belt.frame()] * GAP)})
+            looks.clear()
             moving.append({"truth": truth, "shown": part, "color": COLORS[color][0], "predictions": show(
                 engine, [at(x) for x in range(-80, FRAME_W + 81, MOVING_STEP)] + [belt.frame()] * GAP)})
             if truth is None:
                 continue
+            without_size.append(looks[:1] == [truth])
             h, w = part_sprite(ctx, part, color, az, CENTRE).shape[:2]
             crops.append(square_crop(held[0], CENTRE - w / 2, cy - h / 2, w, h))
             truths.append(truth)
@@ -188,6 +205,7 @@ def check_inference(ctx, checkpoint, reference_db, bricks=40, threshold=0.8, bel
         result["moving_belt"] = {**metrics.event_report(moving, threshold), "events": moving}
         result["moving_counted_once"] = result["moving_belt"]["counted_once"]
         result["moving_accuracy"] = result["moving_belt"]["accuracy"]
+        result["moving_accuracy_without_size"] = float(np.mean(without_size))
     else:
         result["moving_counted_once"] = result["moving_accuracy"] = None
     return result, sheet

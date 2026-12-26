@@ -521,6 +521,48 @@ def calibrate_background():
         "calibration_status": engine.state.calibration_status
     }
 
+@app.post("/inference/size/calibrate")
+def calibrate_size(part: str = "3001"):
+    """
+    Calibrate brick size with one known brick, so look-alike parts can be told apart by size.
+
+    Lay the brick flat in the centre of the picture, long side running left to right, and call this.
+
+    Args:
+        part: Part number of that brick (default: 3001, the 2x4 brick)
+    """
+    import brick_size
+    from inference import get_inference_engine
+    from training_data import find_part_files, ldraw_dir
+
+    try:
+        points, centre = brick_size.load_shape(find_part_files([part])[part], ldraw_dir())
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    cam = get_camera()
+    if cam is None:
+        raise HTTPException(status_code=400, detail="Camera not available")
+    frames = [frame for ok, frame in (cam.get_frame() for _ in range(5)) if ok and frame is not None]
+    if not frames:
+        raise HTTPException(status_code=400, detail="Could not capture a frame from the camera")
+
+    engine = get_inference_engine()
+    success, message = engine.calibrate_size(
+        frames, brick_size.flat_length(points, centre), brick_size.outline_sizes(points, centre))
+    if not success:
+        raise HTTPException(status_code=400, detail=message)
+    get_settings_manager().set("frame_width_mm", engine.frame_width_mm)
+    return {"message": message, "frame_width_mm": engine.frame_width_mm}
+
+@app.delete("/inference/size/calibrate")
+def forget_size():
+    """Stop using brick size."""
+    from inference import get_inference_engine
+
+    get_inference_engine().frame_width_mm = None
+    get_settings_manager().set("frame_width_mm", None)
+    return {"message": "Brick size is no longer used", "frame_width_mm": None}
+
 @app.post("/inference/recalibrate")
 def recalibrate_background():
     """
@@ -550,6 +592,7 @@ def get_calibration_status():
     return {
         "is_calibrated": engine.state.is_calibrated,
         "calibration_status": engine.state.calibration_status,
+        "frame_width_mm": engine.frame_width_mm,
         "detector_info": calibration_info
     }
 

@@ -119,6 +119,9 @@ def run(a):
         r = s["result"]
         if "accuracy_if_cropped" in r:
             print(f"  info  accuracy from one perfectly cropped view: {r['accuracy_if_cropped']:.3f}")
+        if "moving_accuracy_without_size" in r:
+            print(f"  info  belt that never stops, by looks alone: {r['moving_accuracy_without_size']:.3f}, "
+                  f"with brick size: {r['moving_accuracy']:.3f}")
         if r.get("two_view"):
             t = r["two_view"]
             print("  info  one view vs two: " + ", ".join(f"{k} {v:.3f}" for k, v in t["accuracy"].items()))

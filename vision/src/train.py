@@ -22,6 +22,7 @@ import torch.nn.functional as F
 
 import training_data
 from build_reference_db import reference_embeddings, save_reference_db
+from inference import SCALE
 from model import LegoEmbeddingNet
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -35,7 +36,6 @@ DATASET_LDVIEW = "ldview"
 RECIPE = 2  # a model trained with another recipe is not continued, but replaced
 IMAGES_PER_PART = 160  # per epoch
 MIN_BATCH = 32  # smaller batches make the network's running averages too noisy
-SCALE = 16.0
 PEAK_LR = 3e-3
 PEAK_LR_CONTINUE = 1e-3
 
