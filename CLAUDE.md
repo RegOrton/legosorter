@@ -557,13 +557,14 @@ The physical feeder: hopper, slow belt, fast belt, webcam, then numbered bins. D
 
 - [mechanical/docs/OPEN_ITEMS.md](./mechanical/docs/OPEN_ITEMS.md) - current status, open decisions and next steps. Keep it up to date.
 - [mechanical/docs/DECISIONS.md](./mechanical/docs/DECISIONS.md) - what was tried and dropped, and why
-- [mechanical/docs/INTEGRATION.md](./mechanical/docs/INTEGRATION.md) - control rules, and conflicts with the PRD and the vision code
+- [mechanical/docs/INTEGRATION.md](./mechanical/docs/INTEGRATION.md) - control rules, and where the machine conflicts with the vision code and the PRD
 
 Things to remember:
 - Bins hold random bricks, so bricks need spreading out, not single file.
 - Conveyors are bought, never printed. Keep the design simple, with no shrouding.
 - The feeder moves several bricks at once, some overlapping. The current AUTO mode expects one still, centred brick.
-- The PRD says 30 bricks per box and a Raspberry Pi. The machine is designed for 80 to 100 and a PC with USB relays. This is not settled.
+- [PRD.md](./PRD.md) version 1.2 is the current spec: 80 bricks per box (limit 100), a PC with USB relays, no diverter and no gantry. Other docs that still say 30 bricks, Raspberry Pi, servo or gantry are out of date.
+- The machine still lacks the emergency stop that the PRD requires (FR-HW-04).
 - `mechanical/cad/` is the source. After changing it, export the STEP, STL and 3MF files again.
 
 ## References

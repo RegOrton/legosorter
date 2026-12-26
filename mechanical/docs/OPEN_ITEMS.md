@@ -25,11 +25,11 @@ Last updated 26 December 2026.
 
 ## Decisions still open
 
-- **80 or 100 bricks per bin.** 80 is recommended. In simulation 100 sometimes heaped above the rim. It is one number in the program.
-- **The bin belt.** On a 500 mm belt it fills two bins, then someone must take the full one off and add an empty. At 78 bricks a minute and 100 per bin, that is about every two and a half minutes. Either:
+- **The bin belt.** On a 500 mm belt it fills two bins, then someone must take the full one off and add an empty. At 78 bricks a minute and 80 per bin, that is about every two minutes. Either:
   - use a 1 metre conveyor, which should queue five or six bins, or
   - leave the bin belt out and swap bins by hand.
-- **PC or Raspberry Pi.** The design assumes a PC with USB relays. The PRD says a Raspberry Pi. See [INTEGRATION.md](INTEGRATION.md).
+
+Settled in PRD version 1.2: 80 bricks per bin with a limit of 100, a PC instead of a Raspberry Pi, and no reject path.
 
 ## Known risks
 
@@ -37,6 +37,6 @@ Last updated 26 December 2026.
 - **Friction.** Grippier plastic cut the rate from 78 to 62 a minute in simulation.
 - **A full hopper is untested.** The simulation used 80 bricks. The hopper holds about two litres.
 - **Tall stands barely fit the printer.** They are 177 mm tall as assembled, on a 180 mm bed. A taller bin would need a different stand.
-- **No emergency stop.** The PRD asks for a physical one. This design has none.
+- **No emergency stop, and no relay on the fast belt.** The PRD needs both a physical and an on-screen stop that cut all motors. Design this before the belts are powered. See [INTEGRATION.md](INTEGRATION.md).
 - **Open belt ends.** Nothing guards the rollers. Keep fingers, hair and sleeves clear.
 - **Stuck bricks.** One stalled run is on record, with shorter drop guards. The program should beep if the drop stays blocked for 5 seconds.

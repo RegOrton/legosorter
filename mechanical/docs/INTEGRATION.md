@@ -53,21 +53,14 @@ Two ways forward:
 
 The same steady background helps both: a white belt, a fixed lamp and a fixed camera.
 
-## Where the machine and the PRD disagree
+## Where the machine falls short of the PRD
 
-The PRD was written before this design. It has **not** been changed, so someone needs to decide which one wins.
+[PRD version 1.2](../../PRD.md) was updated to match this design. One conflict is left on purpose, because the machine should change and not the PRD:
 
-| PRD | This design |
-|---|---|
-| 30 bricks per box (FR-LOG-02) | 80 to 100 per bin |
-| Single file with 10 mm gaps (FR-VIS-01) | Spread out, with about 1 in 6 overlapping |
-| Raspberry Pi with GPIO (FR-HW-01) | PC with USB relays |
-| Servo gate to reject bricks (FR-HW-02) | No reject path. Unsure bricks go in the bin and get flagged |
-| Gantry or carousel (FR-HW-02) | A bin belt, or swapping by hand |
-| Physical emergency stop (FR-HW-03) | None yet |
-| 500 ms to process a brick (FR-VIS-04) | Fine for naming a brick, but the landing signal needs about 200 ms |
-| At least 30 bricks a minute | 62 to 78 in simulation |
+- **Emergency stop (FR-HW-04).** The PRD needs a physical button, and a stop button on screen, that each cut power to **all** motors. This design has no physical button. Its two relays are on the slow belt and the bin belt, so the software cannot stop the fast belt either.
+
+A likely fix is one latching button that cuts the 12 V feed to every belt, and a third relay on the fast belt. Neither is designed yet.
 
 ## What to store
 
-At least `brick_id`, `colour`, `confidence`, `bin_id` and `timestamp` for each brick, as the PRD's inventory ledger asks. For each bin, also store the count and a `needs_recount` flag.
+At least `PartID`, `ColorID`, `ConfidenceScore`, `BoxID` and `Timestamp` for each brick, as FR-LOG-03 in the PRD asks. For each bin, also store the count and a `NEEDS_RECOUNT` flag.
