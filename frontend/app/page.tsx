@@ -226,13 +226,13 @@ export default function Home() {
                 let labelText = 'INVALID';
                 let labelBg = '#6b7280';
 
-                if (bbox.is_stable && bbox.is_centered) {
-                  strokeColor = '#10b981'; // emerald - ready
-                  labelText = 'READY';
+                if (bbox.classified) {
+                  strokeColor = '#10b981'; // emerald - done
+                  labelText = 'CLASSIFIED';
                   labelBg = '#10b981';
-                } else if (bbox.is_centered && !bbox.touches_edge && bbox.aspect_ratio_valid) {
-                  strokeColor = '#3b82f6'; // blue - stabilizing
-                  labelText = 'STABILIZING';
+                } else if (!bbox.touches_edge && bbox.track_id !== undefined) {
+                  strokeColor = '#3b82f6'; // blue - being followed
+                  labelText = 'TRACKING';
                   labelBg = '#3b82f6';
                 } else if (bbox.touches_edge) {
                   strokeColor = '#ef4444'; // red - edge touch
@@ -411,12 +411,12 @@ export default function Home() {
                       // Determine color based on validation status
                       let statusColor = 'bg-zinc-800/50 border-zinc-700';
                       let statusLabel = 'INVALID';
-                      if (bbox.is_stable && bbox.is_centered) {
+                      if (bbox.classified) {
                         statusColor = 'bg-emerald-500/20 border-emerald-500/50';
-                        statusLabel = 'READY';
-                      } else if (bbox.is_centered && !bbox.touches_edge && bbox.aspect_ratio_valid) {
+                        statusLabel = 'CLASSIFIED';
+                      } else if (!bbox.touches_edge && bbox.track_id !== undefined) {
                         statusColor = 'bg-blue-500/20 border-blue-500/30';
-                        statusLabel = 'STABILIZING';
+                        statusLabel = 'TRACKING';
                       } else if (bbox.touches_edge) {
                         statusColor = 'bg-red-500/20 border-red-500/30';
                         statusLabel = 'EDGE TOUCH';
@@ -430,8 +430,8 @@ export default function Home() {
                           <div className="flex items-center justify-between mb-1.5">
                             <span className="text-xs font-bold text-white">Object #{idx + 1}</span>
                             <span className={`px-1.5 py-0.5 text-white text-[9px] font-bold rounded ${
-                              statusLabel === 'READY' ? 'bg-emerald-500' :
-                              statusLabel === 'STABILIZING' ? 'bg-blue-500' :
+                              statusLabel === 'CLASSIFIED' ? 'bg-emerald-500' :
+                              statusLabel === 'TRACKING' ? 'bg-blue-500' :
                               statusLabel === 'EDGE TOUCH' ? 'bg-red-500' :
                               'bg-zinc-600'
                             }`}>
@@ -617,7 +617,7 @@ export default function Home() {
                       ? 'text-emerald-400'
                       : 'text-zinc-600'
                   }`}>
-                    Remove Part
+                    Classified
                   </span>
                   {(inferenceStatus.auto_state === 'classified' || inferenceStatus.auto_state === 'cooldown') && (
                     <span className="text-[9px] text-emerald-400/70 mt-1">Ready for next</span>

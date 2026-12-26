@@ -9,6 +9,7 @@ import torch.nn as nn
 import torchvision.transforms as transforms
 from model import LegoEmbeddingNet
 from background_diff_detector import BackgroundDiffDetector
+from brick_tracker import BrickTracker, crop_brick
 from settings_manager import get_settings_manager
 import cv2
 import numpy as np
@@ -47,9 +48,9 @@ class InferenceMode(Enum):
     AUTO = "auto"
 
 class AutoState(Enum):
-    WAITING = "waiting"       # Waiting for object to appear/center
-    STABILIZING = "stabilizing" # Object is centered, checking stability
-    CLASSIFIED = "classified"   # Object classified, waiting for it to leave
+    WAITING = "waiting"         # No brick in view
+    STABILIZING = "stabilizing" # Following a brick that is not classified yet
+    CLASSIFIED = "classified"   # Every brick in view has been classified
     COOLDOWN = "cooldown"     # Short cooldown after classification
 
 class InferenceState:
@@ -73,10 +74,6 @@ class InferenceState:
         # Calibration state
         self.is_calibrated = False
         self.calibration_status = "Not calibrated"
-
-        # Stability tracking for better detection
-        self.last_bbox_center = None
-        self.stability_frame_count = 0
 
 
 class InferenceEngine:
@@ -134,12 +131,14 @@ class InferenceEngine:
         # Fast background differencing detector (replaces MOG2)
         self.detector = BackgroundDiffDetector(
             min_area_percent=detector_settings.get("min_area_percent", 0.001),
-            max_area_percent=detector_settings.get("max_area_percent", 0.15),
+            max_area_percent=detector_settings.get("max_area_percent", 0.5),
             diff_threshold=detector_settings.get("diff_threshold", 30),
             center_tolerance=detector_settings.get("center_tolerance", 0.15),
             edge_margin=detector_settings.get("edge_margin", 20),
-            min_aspect_ratio=detector_settings.get("min_aspect_ratio", 0.3),
-            max_aspect_ratio=detector_settings.get("max_aspect_ratio", 3.0)
+            min_aspect_ratio=detector_settings.get("min_aspect_ratio", 0.08),
+            max_aspect_ratio=detector_settings.get("max_aspect_ratio", 12.0),
+            belt_region=detector_settings.get("belt_region", (0.0, 0.0, 1.0, 1.0)),
+            min_side_percent=detector_settings.get("min_side_percent", 0.035)
         )
 
         # Try to load saved calibration
@@ -150,10 +149,8 @@ class InferenceEngine:
         else:
             logger.info("No saved calibration found - calibration required")
 
-        # Stability params
-        self.stability_counter = 0
-        self.stability_threshold = 8  # frames required for stability
-        self.position_tolerance = 5  # pixels of movement allowed
+        # Follows each brick so it is classified once, from two views where possible
+        self.tracker = BrickTracker()
 
     def _load_reference_db(self, db_path):
         """Load reference embedding database for nearest-neighbor classification."""
@@ -221,7 +218,7 @@ class InferenceEngine:
         self.detector.reset_calibration()
         self.state.is_calibrated = False
         self.state.calibration_status = "Not calibrated"
-        self.stability_counter = 0
+        self.tracker.reset()
         logger.info("Background calibration reset")
         return True, "Calibration reset"
 
@@ -238,9 +235,7 @@ class InferenceEngine:
 
             # Reset internal state on mode switch
             self.state.auto_state = AutoState.WAITING.value
-            self.stability_counter = 0
-            self.state.last_bbox_center = None
-            self.state.stability_frame_count = 0
+            self.tracker.reset()
             return True, f"Mode set to {mode_str}"
         except ValueError:
             return False, f"Invalid mode: {mode_str}"
@@ -289,51 +284,27 @@ class InferenceEngine:
         if not self.state.is_calibrated:
             return [], False
 
-        bounding_boxes, center_detected, status = self.detector.detect(frame)
-
-        # Add stability tracking for better filtering
-        for bbox in bounding_boxes:
-            if bbox['is_centered'] and not bbox['touches_edge'] and bbox['aspect_ratio_valid']:
-                # Track stability of centered object
-                current_center = (bbox['center_x'], bbox['center_y'])
-
-                if self.state.last_bbox_center is None:
-                    self.state.last_bbox_center = current_center
-                    self.state.stability_frame_count = 1
-                else:
-                    # Check if position is stable
-                    dx = abs(current_center[0] - self.state.last_bbox_center[0])
-                    dy = abs(current_center[1] - self.state.last_bbox_center[1])
-
-                    if dx <= self.position_tolerance and dy <= self.position_tolerance:
-                        self.state.stability_frame_count += 1
-                    else:
-                        self.state.stability_frame_count = 1
-                        self.state.last_bbox_center = current_center
-
-                bbox['is_stable'] = self.state.stability_frame_count >= self.stability_threshold
-                bbox['stability_counter'] = self.state.stability_frame_count
-            else:
-                bbox['is_stable'] = False
-                bbox['stability_counter'] = 0
-                self.state.last_bbox_center = None
-                self.state.stability_frame_count = 0
-
+        bounding_boxes, center_detected, _ = self.detector.detect(frame)
         return bounding_boxes, center_detected
-    
-    def _run_classifier(self, frame):
-        """Run classification using nearest-neighbor search in embedding space."""
+
+    def _embed(self, images):
+        """Unit-length embeddings for a list of BGR images."""
+        batch = torch.stack([self.transform(cv2.cvtColor(i, cv2.COLOR_BGR2RGB)) for i in images])
+        with torch.no_grad():
+            return self.model(batch.to(self.device)).cpu().numpy()
+
+    def _run_classifier(self, image, more_views=(), track_id=None):
+        """
+        Classify one brick by nearest-neighbor search in embedding space.
+
+        Args:
+            image: Crop of the brick (BGR)
+            more_views: Further crops of the same brick, seen from other angles
+            track_id: The tracker's number for this brick
+        """
         try:
-            # Convert BGR to RGB
-            frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-
-            # Transform
-            input_tensor = self.transform(frame_rgb).unsqueeze(0).to(self.device)
-
-            # Get embedding
-            with torch.no_grad():
-                embedding = self.model(input_tensor)
-                embedding = embedding.cpu().numpy().flatten()
+            # Averaging the unit-length embeddings averages each part's similarity over the views
+            embedding = self._embed([image, *more_views]).mean(axis=0)
 
             # Find nearest neighbor in reference database
             part_id, similarity = self._find_nearest_neighbor(embedding)
@@ -345,6 +316,8 @@ class InferenceEngine:
                     'class_name': part_id,
                     'confidence': similarity,
                     'probabilities': [],  # Not applicable for nearest-neighbor
+                    'views': 1 + len(more_views),
+                    'track_id': track_id,
                     'timestamp': time.time()
                 }
             else:
@@ -354,6 +327,8 @@ class InferenceEngine:
                     'class_name': "Unknown",
                     'confidence': 0.0,
                     'probabilities': [],
+                    'views': 1 + len(more_views),
+                    'track_id': track_id,
                     'timestamp': time.time()
                 }
 
@@ -373,6 +348,15 @@ class InferenceEngine:
             self.state.error = str(e)
             return False
 
+    def _classify_current(self, frame, bounding_boxes):
+        """Classify the brick nearest the centre of the frame (manual mode)."""
+        if not bounding_boxes:
+            logger.warning("No brick detected, classifying the whole frame")
+            return self._run_classifier(frame)
+        cx, cy = frame.shape[1] / 2, frame.shape[0] / 2
+        box = min(bounding_boxes, key=lambda b: (b['center_x'] - cx) ** 2 + (b['center_y'] - cy) ** 2)
+        return self._run_classifier(crop_brick(frame, box), track_id=box.get('track_id'))
+
     def _process_frame(self, frame):
         """Process a single frame for inference logic."""
         try:
@@ -382,44 +366,28 @@ class InferenceEngine:
             self.state.center_detected = center_detected
             self.state.frame_count += 1
 
-            # --- STATE MACHINE ---
+            belt = self.detector.belt_box(frame.shape[1], frame.shape[0])
+            ready = self.tracker.update(bounding_boxes, frame, belt)
+
             if self.state.mode == InferenceMode.MANUAL.value:
                 if self.trigger_event.is_set():
                     logger.info("Executing manual trigger...")
-                    self._run_classifier(frame)
+                    self._classify_current(frame, bounding_boxes)
                     self.trigger_event.clear()
 
             elif self.state.mode == InferenceMode.AUTO.value:
-                # Auto Mode Logic - classify when object is stable and centered
+                for track in ready:
+                    min_separation = self.tracker.view_separation * frame.shape[1]
+                    first, *others = track.views(min_separation)
+                    self._run_classifier(first, others, track.id)
 
-                # Check if any bbox is stable and centered
-                is_stable_and_centered = any(
-                    bbox.get('is_stable', False) and
-                    bbox.get('is_centered', False) and
-                    not bbox.get('touches_edge', False) and
-                    bbox.get('aspect_ratio_valid', True)
-                    for bbox in bounding_boxes
-                )
-
-                if is_stable_and_centered:
-                    if self.state.auto_state == AutoState.WAITING.value:
-                        self.state.auto_state = AutoState.STABILIZING.value
-                        self.stability_counter = 1
-                    elif self.state.auto_state == AutoState.STABILIZING.value:
-                        # Already stabilizing, just run classifier
-                        self._run_classifier(frame)
-                        self.state.auto_state = AutoState.CLASSIFIED.value
-                        logger.info("Object stable and centered - classifying")
+                visible = [t for t in self.tracker.tracks if t.hits >= self.tracker.min_hits]
+                if any(not t.classified for t in visible):
+                    self.state.auto_state = AutoState.STABILIZING.value
+                elif visible:
+                    self.state.auto_state = AutoState.CLASSIFIED.value
                 else:
-                    # No stable centered object
-                    self.stability_counter = 0
-                    if self.state.auto_state == AutoState.CLASSIFIED.value:
-                        # Object left, re-arm
-                        self.state.auto_state = AutoState.WAITING.value
-                        logger.info("Object removed, re-armed.")
-                    elif self.state.auto_state == AutoState.STABILIZING.value:
-                        # Lost tracking before stable
-                        self.state.auto_state = AutoState.WAITING.value
+                    self.state.auto_state = AutoState.WAITING.value
 
             return True
 

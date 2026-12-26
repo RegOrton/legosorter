@@ -181,19 +181,26 @@ This creates `vision/output/reference_db.npz` containing:
 
 **Default settings**: 10 views per part, uses calibration background if available
 
-#### Auto-Classification State Machine
+#### Tracking and Two-View Classification
 
-When inference runs in AUTO mode, it follows a 3-state pipeline:
+In AUTO mode the engine follows every brick across the view (`brick_tracker.py`) and classifies each one exactly once. It works on a belt that keeps moving and on one that stops.
 
-| State | Description | Duration |
-|-------|-------------|----------|
-| **WAITING** | Waiting for object to appear and center | Until object detected |
-| **STABILIZING** | Object centered, classification in progress | 5 frames (~166ms) |
-| **CLASSIFIED** | Classification complete, waiting for object to leave | Until object exits |
+- **Two views**: the first and latest fully visible crops are combined once the brick has moved 35% of the frame width. The camera sees a different side at each place. If that never happens, one view is used.
+- **Stopped belt**: a centred brick that has been still for 8 frames is classified where it is.
+- **Missed detections**: a brick can vanish for up to 8 frames without being counted again.
 
-**Flow**: Object appears → becomes stable (8 frames) → STABILIZING (classify immediately) → wait 5 frames → CLASSIFIED → object leaves → WAITING
+`auto_state` in `/inference/status` summarises the tracks:
 
-The dashboard displays this pipeline visually when running in AUTO mode at http://localhost:3000.
+| State | Meaning |
+|-------|---------|
+| `waiting` | No brick in view |
+| `stabilizing` | Following a brick that is not classified yet |
+| `classified` | Every brick in view has been classified |
+
+Tell the detector which part of the picture is the belt, so that nothing beside it is mistaken for a brick (left, top, right, bottom as fractions):
+```bash
+curl -X POST "http://localhost:8000/inference/detector/params?belt_region=0,0.06,1,0.93"
+```
 
 **Switch modes**:
 ```bash
@@ -224,7 +231,8 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`build_reference_db.py`** - Generates reference embedding database from trained model for nearest-neighbor classification
 - **`camera.py`** - Camera wrapper supporting USB, CSI (Raspberry Pi), HTTP webcam, and video file modes
 - **`webcam_client.py`** - WebcamClient class for fetching frames from Windows host
-- **`inference.py`** - Real-time inference engine with auto-classification state machine and nearest-neighbor search
+- **`inference.py`** - Real-time inference engine: detect, track, crop, then nearest-neighbor search
+- **`brick_tracker.py`** - Follows each brick across the view, so it is classified once, from two angles where possible
 - **`background_diff_detector.py`** - Background subtraction detector for object detection with calibration persistence
 - **`preprocessor.py`** - Image preprocessing utilities
 - **`ingest_rebrickable.py`** - Downloads LEGO part images from Rebrickable API

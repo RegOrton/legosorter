@@ -19,7 +19,7 @@ export default function SettingsPage() {
 
     // Detector settings
     const [minAreaPercent, setMinAreaPercent] = useState(0.1);
-    const [maxAreaPercent, setMaxAreaPercent] = useState(15);
+    const [maxAreaPercent, setMaxAreaPercent] = useState(50);
     const [diffThreshold, setDiffThreshold] = useState(30);
     const [centerTolerance, setCenterTolerance] = useState(0.15);
     const [edgeMargin, setEdgeMargin] = useState(20);
@@ -63,7 +63,7 @@ export default function SettingsPage() {
             if (data.detector_info?.params) {
                 const params = data.detector_info.params;
                 setMinAreaPercent((params.min_area_percent || 0.001) * 100);
-                setMaxAreaPercent((params.max_area_percent || 0.15) * 100);
+                setMaxAreaPercent((params.max_area_percent || 0.5) * 100);
                 setDiffThreshold(params.diff_threshold || 30);
                 setCenterTolerance(params.center_tolerance || 0.15);
                 setEdgeMargin(params.edge_margin || 20);
@@ -279,7 +279,7 @@ export default function SettingsPage() {
 
     const resetDetectorParams = () => {
         setMinAreaPercent(0.1);
-        setMaxAreaPercent(15);
+        setMaxAreaPercent(50);
         setDiffThreshold(30);
         setCenterTolerance(0.15);
         setEdgeMargin(20);
@@ -677,7 +677,7 @@ export default function SettingsPage() {
                                             className="w-full"
                                         />
                                         <p className="text-xs text-zinc-600 mt-1">
-                                            Objects larger than this % of the frame are ignored. 15-30% = good range.
+                                            Objects larger than this % of the frame are ignored. Keep it above your largest brick, or that brick may be counted twice.
                                         </p>
                                     </div>
 

@@ -545,17 +545,19 @@ def update_detector_params(
     max_area_percent: float = None,
     diff_threshold: int = None,
     center_tolerance: float = None,
-    edge_margin: int = None
+    edge_margin: int = None,
+    belt_region: str = None
 ):
     """
     Update detector parameters for fine-tuning object detection.
 
     Args:
         min_area_percent: Minimum object area as % of frame (default: 0.001 = 0.1% of frame)
-        max_area_percent: Maximum object area as % of frame (default: 0.15 = 15% of frame)
+        max_area_percent: Maximum object area as % of frame (default: 0.5 = half the frame)
         diff_threshold: Difference threshold for background subtraction (default: 30, lower = more sensitive)
         center_tolerance: Fraction of frame center for "centered" detection (default: 0.15)
         edge_margin: Pixels from edge where object is considered touching (default: 20)
+        belt_region: Part of the frame that shows the belt, as left,top,right,bottom fractions, e.g. 0,0.05,1,0.95
     """
     from inference import get_inference_engine
 
@@ -586,6 +588,16 @@ def update_detector_params(
         engine.detector.edge_margin = edge_margin
         updated_params['edge_margin'] = edge_margin
 
+    if belt_region is not None:
+        try:
+            left, top, right, bottom = region = [float(v) for v in belt_region.split(",")]
+        except ValueError:
+            raise HTTPException(status_code=400, detail="belt_region must be four numbers: left,top,right,bottom")
+        if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+            raise HTTPException(status_code=400, detail="belt_region must satisfy 0 <= left < right <= 1 and 0 <= top < bottom <= 1")
+        engine.detector.belt_region = tuple(region)
+        updated_params['belt_region'] = region
+
     # Save updated params to settings for persistence
     if updated_params:
         from settings_manager import get_settings_manager
@@ -610,6 +622,7 @@ def update_detector_params(
             "diff_threshold": engine.detector.diff_threshold,
             "center_tolerance": engine.detector.center_tolerance,
             "edge_margin": engine.detector.edge_margin,
+            "belt_region": engine.detector.belt_region,
         }
     }
 

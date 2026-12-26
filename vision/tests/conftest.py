@@ -41,8 +41,13 @@ def engine(sandbox):
     e = sandbox.load("inference").InferenceEngine()
     e.detector.calibrate(blank(), save_to_disk=False)
     e.state.is_calibrated = True
-    e.inputs = []
-    e._run_classifier = lambda image, *a, **k: e.inputs.append(image)
+    e.inputs, e.more_views = [], []
+
+    def record(image, more_views=(), track_id=None):
+        e.inputs.append(image)
+        e.more_views.append(list(more_views))
+
+    e._run_classifier = record
     return e
 
 
@@ -54,7 +59,7 @@ def with_boxes(*corners, gray=0, color=(255, 255, 255), size=(100, 60)):
     """A frame with solid rectangles at the given top-left corners."""
     f = blank(gray)
     for x, y in corners:
-        f[max(y, 0):y + size[1], max(x, 0):max(x + size[0], 0)] = color
+        f[max(y, 0):max(y + size[1], 0), max(x, 0):max(x + size[0], 0)] = color
     return f
 
 

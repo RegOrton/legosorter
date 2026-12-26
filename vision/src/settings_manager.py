@@ -25,12 +25,16 @@ DEFAULT_SETTINGS = {
     # Detector parameters
     "detector": {
         "min_area_percent": 0.001,
-        "max_area_percent": 0.15,
+        "max_area_percent": 0.5,
         "diff_threshold": 30,
         "center_tolerance": 0.15,
         "edge_margin": 20,
-        "min_aspect_ratio": 0.3,
-        "max_aspect_ratio": 3.0
+        "min_aspect_ratio": 0.08,
+        "max_aspect_ratio": 12.0,
+        # Part of the frame that shows the belt: left, top, right, bottom as fractions
+        "belt_region": [0.0, 0.0, 1.0, 1.0],
+        # Thinner things (fraction of frame height) are ignored, such as a seam in the belt
+        "min_side_percent": 0.035
     }
 }
 

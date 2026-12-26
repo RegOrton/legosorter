@@ -1,7 +1,7 @@
 """Does the trained model tell parts apart?
 
 Tests the embedding model alone, on clean crops, away from the detector, the
-reference-database builder and the state machine.
+reference-database builder and the tracker.
 """
 import numpy as np
 

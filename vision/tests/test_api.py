@@ -88,6 +88,14 @@ def test_settings_are_saved(sandbox, client):
     assert fresh.get("epochs") == 7
 
 
+def test_belt_region_can_be_set_and_is_checked(sandbox, client):
+    assert client.post("/inference/detector/params?belt_region=0,0.1,1,0.9").status_code == 200
+    assert sandbox.load("inference").get_inference_engine().detector.belt_region == (0, 0.1, 1, 0.9)
+    assert client.get("/settings").json()["detector"]["belt_region"] == [0, 0.1, 1, 0.9]
+    for bad in ("0,1", "a,b,c,d", "0.5,0,0.4,1", "0,0,1,2"):
+        assert client.post(f"/inference/detector/params?belt_region={bad}").status_code == 400
+
+
 @known_defect("resetting settings leaves changed detector values in place")
 def test_reset_restores_detector_settings(client):
     before = client.get("/settings").json()["detector"]["diff_threshold"]

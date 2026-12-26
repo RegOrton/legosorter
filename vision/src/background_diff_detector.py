@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 import logging
 from pathlib import Path
-from typing import Tuple, List, Dict, Optional
+from typing import Tuple, List, Dict, Optional, Sequence
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -21,24 +21,30 @@ class BackgroundDiffDetector:
     def __init__(
         self,
         min_area_percent: float = 0.001,
-        max_area_percent: float = 0.15,
+        max_area_percent: float = 0.5,
         diff_threshold: int = 30,
         center_tolerance: float = 0.15,
         edge_margin: int = 20,
-        min_aspect_ratio: float = 0.3,
-        max_aspect_ratio: float = 3.0,
+        min_aspect_ratio: float = 0.08,
+        max_aspect_ratio: float = 12.0,
+        belt_region: Sequence[float] = (0.0, 0.0, 1.0, 1.0),
+        min_side_percent: float = 0.035,
     ):
         """
         Initialize the detector.
 
         Args:
             min_area_percent: Minimum contour area as fraction of frame (0.001 = 0.1% of frame, filters noise)
-            max_area_percent: Maximum contour area as fraction of frame (0.15 = 15% of frame)
+            max_area_percent: Maximum contour area as fraction of frame (0.5 = half the frame)
             diff_threshold: Brightness difference threshold for detecting changes
             center_tolerance: Fraction of frame center to consider "centered" (0.15 = ±15%)
             edge_margin: Pixels from frame edge where object is considered "touching"
             min_aspect_ratio: Minimum width/height ratio for valid objects
-            max_aspect_ratio: Maximum width/height ratio for valid objects
+            max_aspect_ratio: Maximum width/height ratio for valid objects (a 1x12 brick is 12)
+            belt_region: Part of the frame showing the belt, as (left, top, right, bottom) fractions.
+                Movement outside it is ignored
+            min_side_percent: Anything thinner than this fraction of the frame height is ignored, such as
+                a seam in the belt
         """
         self.min_area_percent = min_area_percent
         self.max_area_percent = max_area_percent
@@ -47,8 +53,11 @@ class BackgroundDiffDetector:
         self.edge_margin = edge_margin
         self.min_aspect_ratio = min_aspect_ratio
         self.max_aspect_ratio = max_aspect_ratio
+        self.belt_region = tuple(belt_region)
+        self.min_side_percent = min_side_percent
 
         self.bg_frame = None  # Reference background frame
+        self._background = None  # The same, smoothed
         self.is_calibrated = False
 
         # Morphological kernel for noise reduction
@@ -73,6 +82,7 @@ class BackgroundDiffDetector:
 
         # Store a copy of the frame as reference
         self.bg_frame = frame.copy().astype(np.float32)
+        self._background = None
         self.is_calibrated = True
         logger.info(f"Background calibrated: {frame.shape}")
 
@@ -87,6 +97,56 @@ class BackgroundDiffDetector:
         self.bg_frame = None
         self.is_calibrated = False
         logger.info("Calibration reset")
+
+    def _foreground_mask(self, frame: np.ndarray) -> np.ndarray:
+        """
+        Pixels that belong to an object.
+
+        Clear differences from the background start an object. Fainter ones next to them
+        complete it, so a white brick on a white belt is not left as separate studs.
+        """
+        if self._background is None:
+            self._background = cv2.GaussianBlur(np.clip(self.bg_frame, 0, 255).astype(np.uint8), (3, 3), 0)
+        background = self._background
+        current = cv2.GaussianBlur(frame, (3, 3), 0)
+        h, w = frame.shape[:2]
+        left, top, right, bottom = self.belt_box(w, h)
+        diff = cv2.absdiff(current, background)
+        diff = cv2.max(cv2.max(diff[..., 0], diff[..., 1]), diff[..., 2])
+
+        on_belt = np.zeros_like(diff)
+        on_belt[top:bottom, left:right] = diff[top:bottom, left:right]
+
+        # When a large dark brick enters, the camera's auto-exposure brightens the whole belt.
+        # Raise the thresholds by however much the bare belt has shifted.
+        shift = float(np.percentile(diff[top:bottom:8, left:right:8], 40))
+        clear = cv2.threshold(on_belt, self.diff_threshold + shift, 255, cv2.THRESH_BINARY)[1]
+        clear = cv2.morphologyEx(clear, cv2.MORPH_OPEN, self.kernel)
+        if not cv2.countNonZero(clear):
+            return clear
+        faint = cv2.threshold(on_belt, self.diff_threshold * 0.4 + shift, 255, cv2.THRESH_BINARY)[1]
+        # The soft rim of a shadow is faint, darker than the belt and has no sharp edges.
+        # Only faint pixels are dropped: a grey brick's face can look just like a shadow.
+        gray = cv2.cvtColor(current, cv2.COLOR_BGR2GRAY)
+        darker = cv2.compare(gray, cv2.cvtColor(background, cv2.COLOR_BGR2GRAY), cv2.CMP_LT)
+        smooth = cv2.compare(cv2.morphologyEx(gray, cv2.MORPH_GRADIENT, self.kernel), 12, cv2.CMP_LT)
+        faint[(darker & smooth) > 0] = 0
+
+        size = max(int(h * 0.02) | 1, 5)
+        join = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
+        joined = cv2.morphologyEx(cv2.max(clear, faint), cv2.MORPH_CLOSE, join)
+        side = max(int(round(h * self.min_side_percent)) | 1, 5)
+        joined = cv2.morphologyEx(joined, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (side, side)))
+        count, labels = cv2.connectedComponents(joined)
+        keep = np.zeros(count, np.uint8)
+        keep[labels[clear > 0]] = 255
+        keep[0] = 0
+        return keep[labels]
+
+    def belt_box(self, width: int, height: int) -> Tuple[int, int, int, int]:
+        """The belt region in pixels: left, top, right, bottom."""
+        left, top, right, bottom = self.belt_region
+        return int(left * width), int(top * height), int(np.ceil(right * width)), int(np.ceil(bottom * height))
 
     def detect(self, frame: np.ndarray) -> Tuple[List[Dict], bool, str]:
         """
@@ -115,21 +175,7 @@ class BackgroundDiffDetector:
         min_area = int(frame_area * self.min_area_percent)
         max_area = int(frame_area * self.max_area_percent)
 
-        # Convert to float for differencing
-        current_frame = frame.astype(np.float32)
-
-        # Compute absolute difference from background
-        diff = cv2.absdiff(current_frame, self.bg_frame)
-
-        # Convert to grayscale for threshold
-        diff_gray = cv2.cvtColor(diff.astype(np.uint8), cv2.COLOR_BGR2GRAY)
-
-        # Threshold to binary mask
-        _, fg_mask = cv2.threshold(diff_gray, self.diff_threshold, 255, cv2.THRESH_BINARY)
-
-        # Morphological operations to reduce noise
-        fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_OPEN, self.kernel, iterations=1)
-        fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_CLOSE, self.kernel, iterations=1)
+        fg_mask = self._foreground_mask(frame)
 
         # Find contours
         contours, _ = cv2.findContours(fg_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -141,7 +187,8 @@ class BackgroundDiffDetector:
         valid_contour_count = 0
 
         for contour in contours:
-            area = cv2.contourArea(contour)
+            # The hull, because a brick seen mostly by its outline still covers its whole area
+            area = cv2.contourArea(cv2.convexHull(contour))
 
             # Filter by area
             if area < min_area or area > max_area:
@@ -311,6 +358,8 @@ class BackgroundDiffDetector:
                 'edge_margin': self.edge_margin,
                 'min_aspect_ratio': self.min_aspect_ratio,
                 'max_aspect_ratio': self.max_aspect_ratio,
+                'belt_region': self.belt_region,
+                'min_side_percent': self.min_side_percent,
             }
         }
 
@@ -346,6 +395,7 @@ class BackgroundDiffDetector:
 
             # Load numpy array
             self.bg_frame = np.load(str(calib_path))
+            self._background = None
             self.is_calibrated = True
             logger.info(f"Loaded calibration from {calib_path}, shape: {self.bg_frame.shape}")
             return True

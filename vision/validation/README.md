@@ -32,19 +32,18 @@ Results go to `output/validation/<time>/report.html` and `report.json`. A newly 
 
 **Training model:** on held-out images, does it name the right part, how weak is its weakest part, and is it better than an untrained network?
 
-**Inference engine:** simulated bricks ride in, stop, and ride out through the real detector, state machine and classifier. Is each one classified, counted once, named correctly and handled in time? Are parts it never learned rejected?
+**Inference engine:** simulated bricks ride past the real detector, tracker and classifier, once on a belt that stops for each brick and once on a belt that never stops. Is each one classified, counted once, named correctly and handled in time? Are parts it never learned rejected?
 
 The report also shows, without a pass mark:
-- accuracy if the model were given a tight crop, which shows whether the model or the engine is at fault
+- accuracy from one perfect crop, which shows whether the model or the engine is at fault
 - one view against two (below)
-- how often bricks are classified if the belt never stops
 - brick colours the detector cannot see on each belt colour
 
 ## Two views
 
 Each brick is photographed at two belt positions by the same camera. The camera sees it from a different side each time. The part scores from both are averaged. `same_pose_twice` averages two pictures from one position, so you can tell a gain from the new angle apart from a gain from simply having two pictures.
 
-The live engine does not do this yet. The harness measures it alongside.
+The live engine does this for every brick it can see fully at two places at least 35% of the frame apart. Otherwise it uses one view.
 
 ## Real photos
 
@@ -72,7 +71,7 @@ python -m validation control --skip-engine --ldraw-dir data/ldraw --parts 3001,3
     --train-photos data/real_photos/train --crops data/real_photos/test
 ```
 
-`--crops` scores a model on photos already cropped to one brick. It cannot test the detector or the state machine; that still needs full frames from your camera.
+`--crops` scores a model on photos already cropped to one brick. It cannot test the detector or the tracker; that still needs full frames from your camera.
 
 ## Known defects in the tests
 

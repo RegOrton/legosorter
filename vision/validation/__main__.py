@@ -102,7 +102,7 @@ def run(a):
                 print("Checking the live engine...", flush=True)
                 result, sheet = check_inference(ctx, sb.checkpoint, sb.reference_db, a.bricks, a.threshold,
                                                 a.belt, a.photos)
-                images = [("Rows: what the engine sends the model now, a tight crop, view A, view B",
+                images = [("Rows: camera frame, tight crop, view A, view B",
                            jpeg_grid(list(zip(*sheet))))] if sheet else []
                 sections.append({"name": "Inference engine", "gates": report.apply_gates("inference", result),
                                  "result": result, "images": images})
@@ -126,12 +126,10 @@ def run(a):
             print(f"  {mark}  {g['check']:<22}{report.fmt(g['value']):>13}  needs {need:<9} {g['meaning']}")
         r = s["result"]
         if "accuracy_if_cropped" in r:
-            print(f"  info  accuracy with a tight crop instead of the engine's input: {r['accuracy_if_cropped']:.3f}")
+            print(f"  info  accuracy from one perfectly cropped view: {r['accuracy_if_cropped']:.3f}")
         if r.get("two_view"):
             t = r["two_view"]
             print("  info  one view vs two: " + ", ".join(f"{k} {v:.3f}" for k, v in t["accuracy"].items()))
-        if r.get("classified_on_moving_belt") is not None:
-            print(f"  info  classified while the belt keeps moving: {r['classified_on_moving_belt']:.3f}")
     print(f"\nEvidence: {evidence}")
     for n in data["notes"]:
         print(f"Note: {n}")

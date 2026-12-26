@@ -1,5 +1,6 @@
 """Does the live engine find each brick, and act on it exactly once?"""
 import time
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -65,7 +66,8 @@ def test_still_brick_is_classified_once(engine):
 
 
 def test_each_brick_in_a_sequence_is_classified_once(engine):
-    assert feed(engine, ([with_boxes(CENTRED)] * HOLD + [blank()] * 3) * 5) == 5
+    # Half a second between bricks. A gap of a few frames is treated as flicker, not as a new brick.
+    assert feed(engine, ([with_boxes(CENTRED)] * HOLD + [blank()] * 15) * 5) == 5
 
 
 def test_empty_belt_is_never_classified(engine):
@@ -80,26 +82,93 @@ def test_manual_mode_waits_for_the_button(engine):
     assert engine.set_mode("nonsense")[0] is False
 
 
-@known_defect("the classifier receives the whole camera frame instead of the brick")
 def test_classifier_receives_a_crop_of_the_brick(engine):
     frame = with_boxes(CENTRED)
     assert feed(engine, [frame] * HOLD) == 1
     assert engine.inputs[0].shape[0] < 240 and (engine.inputs[0] > 127).mean() > 0.2
 
 
-@known_defect("a brick must sit still for 8 frames, so a moving belt is never classified")
 def test_brick_on_a_moving_belt_is_classified(engine):
     assert feed(engine, [with_boxes((x, 210)) for x in range(-100, 640, 8)]) == 1
 
 
-@known_defect("a second object in view resets the stability counter")
 def test_second_brick_waiting_does_not_block_the_first(engine):
     assert feed(engine, [with_boxes(CENTRED, (500, 380))] * 60) == 1
 
 
-@known_defect("one missed detection makes the engine count the same brick again")
 def test_flickering_detection_counts_once(engine):
     assert feed(engine, ([with_boxes(CENTRED)] * HOLD + [blank()]) * 4) == 1
+
+
+@pytest.mark.parametrize("step", [4, 8, 25, -8, -25])
+def test_moving_brick_gives_two_views_far_apart(engine, step):
+    path = range(-100, 660, step) if step > 0 else range(660, -100, step)
+    assert feed(engine, [with_boxes((x, 210)) for x in path] + [blank()] * 12) == 1
+    assert len(engine.more_views[0]) == 1
+
+
+def test_bricks_following_each_other_are_each_classified_once(engine):
+    def frame(t):
+        return with_boxes(*[(t - 100 - 160 * i, 210) for i in range(6)])
+    assert feed(engine, [frame(t) for t in range(0, 1700, 10)]) == 6
+
+
+def test_two_bricks_side_by_side(engine):
+    assert feed(engine, [with_boxes((x, 60), (x - 20, 300)) for x in range(-100, 660, 10)]) == 2
+
+
+def test_moving_brick_survives_missed_detections(engine):
+    frames = [blank() if i % 6 in (4, 5) else with_boxes((x, 210)) for i, x in enumerate(range(-100, 660, 10))]
+    assert feed(engine, frames + [blank()] * 12) == 1
+
+
+def test_brick_that_hugs_the_edge_is_still_classified(engine):
+    assert feed(engine, [with_boxes((x, 430)) for x in range(-100, 660, 10)] + [blank()] * 12) == 1
+
+
+def test_things_that_do_not_travel_are_not_bricks(engine):
+    flash = [with_boxes(CENTRED)] * 5 + [blank()] * 12
+    assert feed(engine, flash * 3) == 0
+
+
+def test_belt_that_stops_and_starts_counts_once(engine):
+    path = [*range(-100, 270, 40), *[270] * 30, *range(270, 660, 40)]
+    assert feed(engine, [with_boxes((x, 210)) for x in path] + [blank()] * 12) == 1
+
+
+@pytest.mark.parametrize("size", [(200, 25), (25, 200)], ids=["lengthwise", "crosswise"])
+def test_long_bricks_are_classified(engine, size):
+    path = range(-200, 660, 10)
+    assert feed(engine, [with_boxes((x, 130), size=size) for x in path] + [blank()] * 12) == 1
+
+
+def test_movement_outside_the_belt_and_seams_are_ignored(engine):
+    engine.detector.belt_region = (0, 0.2, 1, 0.8)
+    outside = [with_boxes((x, 5)) for x in range(-100, 660, 10)]
+    seam = [with_boxes((x, 100), size=(8, 280)) for x in range(-10, 660, 10)]
+    assert feed(engine, outside + seam) == 0
+
+
+def test_two_views_are_averaged(sandbox):
+    """One view points at part a, the other more strongly at part b: the average must decide."""
+    e = sandbox.load("inference").InferenceEngine()
+    refs = np.eye(128)[:2]
+    e.reference_db = {"part_ids": ["a", "b"], "embeddings": refs}
+    e._embed = lambda images: np.array([[0.6, 0.5] + [0] * 126, [0.1, 0.9] + [0] * 126])[:len(images)]
+    e._run_classifier(blank())
+    assert e.state.current_prediction["class_name"] == "a" and e.state.current_prediction["views"] == 1
+    e._run_classifier(blank(), [blank()], 7)
+    p = e.state.current_prediction
+    assert (p["class_name"], p["views"], p["track_id"]) == ("b", 2, 7)
+
+
+def test_manual_trigger_uses_the_brick_nearest_the_centre(engine):
+    engine.set_mode("manual")
+    engine.trigger()
+    feed(engine, [with_boxes((40, 40), size=(150, 100))])
+    engine.trigger()
+    assert feed(engine, [with_boxes((40, 40), (270, 210))]) == 2
+    assert engine.inputs[0].shape[0] > 170 and engine.inputs[1].shape[0] < 130
 
 
 @known_defect("a saved calibration at another resolution breaks every frame")
@@ -165,3 +234,15 @@ def test_webcam_url_comes_from_the_environment(sandbox, monkeypatch):
     monkeypatch.setattr(client.requests, "get", get)
     client.create_webcam_capture()
     assert tried[0].startswith("http://camera.test:9")
+
+
+def test_mock_conveyor_video_is_classified_once_per_pass(engine):
+    path = Path(__file__).resolve().parent.parent / "input" / "mock_conveyor.mp4"
+    video, frames = cv2.VideoCapture(str(path)), []
+    while True:
+        ok, frame = video.read()
+        if not ok:
+            break
+        frames.append(frame)
+    assert len(frames) == 150
+    assert feed(engine, (frames + [blank()] * 12) * 2) == 2

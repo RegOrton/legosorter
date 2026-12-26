@@ -1,8 +1,9 @@
 """Does the live engine name each brick correctly, once, and fast enough?
 
-Frames go through the real InferenceEngine: detector, state machine, classifier
-and reference database. The same bricks are then re-scored in ways the engine
-does not do yet, to show which stage loses accuracy.
+Frames go through the real InferenceEngine: detector, tracker, classifier
+and reference database, once on a belt that stops for each brick and once on a belt
+that never stops. The same bricks are then scored step by step, to show which stage
+loses accuracy.
 """
 import time
 
@@ -16,7 +17,9 @@ from .render import FRAME_H, FRAME_W, Belt, square_crop
 
 VIEW_A, CENTRE, VIEW_B = 160, FRAME_W // 2, 480  # belt positions, px
 HOLD_FRAMES = 14
-STEP = 80  # px per frame while the belt runs
+STEP = 80  # px per frame while a stop-and-go belt runs
+MOVING_STEP = 20  # px per frame on a belt that never stops
+GAP = 12  # empty frames after a brick, so it counts as gone
 
 
 def make_engine(ctx, checkpoint, reference_db, background):
@@ -121,7 +124,7 @@ def check_contrast(ctx, part):
 
 def check_inference(ctx, checkpoint, reference_db, bricks=40, threshold=0.8, belt_gray=60, photo_dir=None, seed=303):
     rng = np.random.default_rng(seed)
-    events, crops, truths, trials, moving, sheet = [], [], [], [], [], []
+    events, moving, crops, truths, trials, sheet = [], [], [], [], [], []
     cy = FRAME_H // 2
     if photo_dir:
         background, shots = load_photos(photo_dir)
@@ -131,7 +134,7 @@ def check_inference(ctx, checkpoint, reference_db, bricks=40, threshold=0.8, bel
             truth = s["part"] if s["part"] in in_db else None
             if s["view"] is None:
                 events.append({"truth": truth, "shown": s["part"], "predictions": show(
-                    engine, [background] * 2 + [s["frame"]] * HOLD_FRAMES + [background] * 2)})
+                    engine, [background] * 2 + [s["frame"]] * HOLD_FRAMES + [background] * GAP)})
             box = _box(engine, s["frame"])
             if truth and box:
                 crops.append(square_crop(s["frame"], *box))
@@ -157,7 +160,9 @@ def check_inference(ctx, checkpoint, reference_db, bricks=40, threshold=0.8, bel
             held = [at(CENTRE) for _ in range(3)]
             frames = [at(x) for x in path_in] + [held[k % 3] for k in range(HOLD_FRAMES)]
             events.append({"truth": truth, "shown": part, "color": COLORS[color][0],
-                           "predictions": show(engine, frames + [at(x) for x in path_out] + [belt.frame()] * 2)})
+                           "predictions": show(engine, frames + [at(x) for x in path_out] + [belt.frame()] * GAP)})
+            moving.append({"truth": truth, "shown": part, "color": COLORS[color][0], "predictions": show(
+                engine, [at(x) for x in range(-80, FRAME_W + 81, MOVING_STEP)] + [belt.frame()] * GAP)})
             if truth is None:
                 continue
             h, w = part_sprite(ctx, part, color, az, CENTRE).shape[:2]
@@ -165,8 +170,6 @@ def check_inference(ctx, checkpoint, reference_db, bricks=40, threshold=0.8, bel
             truths.append(truth)
             trials.append((truth, {"view_a": (at(VIEW_A), VIEW_A), "view_b": (at(VIEW_B), VIEW_B),
                                    "centre": (held[1], CENTRE), "centre_again": (held[2], CENTRE)}))
-            if len(moving) < 10:  # the belt never stops: 10 px per frame
-                moving.append(bool(show(engine, [at(x) for x in range(-80, FRAME_W + 81, 10)] + [belt.frame()] * 2)))
             if len(sheet) < 8:
                 sheet.append((held[0], crops[-1], at(VIEW_A), at(VIEW_B)))
         sample = sheet[0][0]
@@ -177,9 +180,14 @@ def check_inference(ctx, checkpoint, reference_db, bricks=40, threshold=0.8, bel
         result["accuracy_if_cropped"] = float(np.mean([names[j] == t for j, t in zip(best, truths)]))
     result.update(
         parts_in_database=len(names), threshold=threshold,
-        classified_on_moving_belt=float(np.mean(moving)) if moving else None,
         latency_p95_ms=_latency(engine, sample),
         two_view=_two_view_scores(engine, trials),
         hidden_colours=check_contrast(ctx, ctx.parts[0]),
         events=events)
+    if moving:
+        result["moving_belt"] = {**metrics.event_report(moving, threshold), "events": moving}
+        result["moving_counted_once"] = result["moving_belt"]["counted_once"]
+        result["moving_accuracy"] = result["moving_belt"]["accuracy"]
+    else:
+        result["moving_counted_once"] = result["moving_accuracy"] = None
     return result, sheet

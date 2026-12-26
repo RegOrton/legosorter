@@ -71,10 +71,10 @@ def write_report(out, run):
                      f"view got wrong, and lost {t['broken_by_two_views']} that a single view got right.</p>")
         if "accuracy_if_cropped" in r:
             p.append("<h3>Where accuracy is lost</h3>" + _table(["Model input", "Accuracy"], [
-                ["What the engine sends now (the whole frame)", r["accuracy"]],
-                *([["Cropped to the box the detector found", (r["two_view"]["accuracy"].get("centre"))]]
+                ["The live engine (one or two tracked, cropped views)", r["accuracy"]],
+                *([["One view, cropped to the box the detector found", (r["two_view"]["accuracy"].get("centre"))]]
                   if r.get("two_view") and "centre" in r["two_view"]["accuracy"] else []),
-                ["Cropped to the brick's true outline", r["accuracy_if_cropped"]]]))
+                ["One view, cropped to the brick's true outline", r["accuracy_if_cropped"]]]))
         if r.get("hidden_colours"):
             p.append("<h3>Brick colours the detector misses</h3>" + _table(["Belt", "Missed"], list(r["hidden_colours"].items())))
         if "model" in r:
