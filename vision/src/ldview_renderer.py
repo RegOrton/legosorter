@@ -109,20 +109,21 @@ class LDViewRenderer:
         dat_file_path: str,
         latitude: Optional[float] = None,
         longitude: Optional[float] = None,
-        distance: Optional[float] = None,
         use_transparency: bool = True,
-        lighting: str = "default"
+        lighting: str = "default",
+        color: Optional[Tuple[int, int, int]] = None
     ) -> np.ndarray:
         """
         Render a .dat file using LDView.
 
         Args:
             dat_file_path: Path to the .dat file
-            latitude: Camera latitude angle (default: random between -30 and 30)
+            latitude: Camera latitude angle (default: random, from straight below to straight above,
+                because bricks land any way up)
             longitude: Camera longitude angle (default: random between 0 and 360)
-            distance: Camera distance multiplier (default: random between 0.8 and 1.5)
             use_transparency: Enable transparent background
             lighting: Lighting preset ("default", "bright", "dim")
+            color: Part colour as RGB (default: random)
 
         Returns:
             Rendered image as numpy array (BGR format)
@@ -133,11 +134,11 @@ class LDViewRenderer:
 
         # Random camera angles if not specified
         if latitude is None:
-            latitude = random.uniform(-30, 30)
+            latitude = float(np.degrees(np.arcsin(random.uniform(-1, 1))))
         if longitude is None:
             longitude = random.uniform(0, 360)
-        if distance is None:
-            distance = random.uniform(0.8, 1.5)
+        if color is None:
+            color = tuple(random.randint(20, 255) for _ in range(3))
 
         # Create temporary output file
         with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as tmp:
@@ -160,6 +161,7 @@ class LDViewRenderer:
                 "-EdgeOnly=0",  # Show edges
                 "-Lighting=1",  # Enable lighting
                 "-Shading=1",  # Enable shading
+                "-DefaultColor3=0x{:02X}{:02X}{:02X}".format(*color),
             ]
 
             # Add LDraw directory if specified
@@ -200,7 +202,6 @@ class LDViewRenderer:
         dat_file_path: str,
         latitude: Optional[float] = None,
         longitude: Optional[float] = None,
-        distance: Optional[float] = None,
         apply_augmentations: bool = True
     ) -> np.ndarray:
         """
@@ -210,7 +211,6 @@ class LDViewRenderer:
             dat_file_path: Path to the .dat file
             latitude: Camera latitude (randomized if None)
             longitude: Camera longitude (randomized if None)
-            distance: Camera distance (randomized if None)
             apply_augmentations: Apply post-processing augmentations
 
         Returns:
@@ -221,7 +221,6 @@ class LDViewRenderer:
             dat_file_path,
             latitude=latitude,
             longitude=longitude,
-            distance=distance,
             use_transparency=True,
             lighting=random.choice(["default", "bright", "dim"])
         )

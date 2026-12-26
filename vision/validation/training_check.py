@@ -37,7 +37,7 @@ def check_training(ctx, checkpoint, per_part=20, photo_dir=None, crop_dir=None, 
     gallery, gallery_labels, _ = held_out_crops(ctx, 12, seed=101)
     result, colors = {}, None
     if crop_dir:
-        queries, labels = load_crops(crop_dir, ctx.parts)
+        queries, labels = load_crops(crop_dir, ctx.parts, ctx.sandbox.load("training_data").pad_square)
     elif photo_dir:
         queries, labels, missed = photo_crops(ctx, photo_dir)
         result["photos_without_detection"] = missed

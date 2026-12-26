@@ -84,26 +84,13 @@ class InferenceEngine:
         self.num_classes = num_classes
         self.class_names = class_names or [f"Class_{i}" for i in range(num_classes)]
 
-        # Load embedding model (no classification head needed for nearest-neighbor)
-        from model import LegoEmbeddingNet
-        self.model = LegoEmbeddingNet(embedding_dim=128).to(self.device)
-
-        if model_path and Path(model_path).exists():
-            try:
-                state_dict = torch.load(model_path, map_location=self.device)
-                self.model.load_state_dict(state_dict)
-                logger.info(f"Loaded embedding model from {model_path}")
-            except Exception as e:
-                logger.warning(f"Could not load model: {e}. Using untrained model.")
-
-        self.model.eval()
-
-        # Load reference database for nearest-neighbor classification
+        # Embedding model and reference database, reloaded whenever training replaces them
+        self.model = LegoEmbeddingNet(embedding_dim=128, pretrained=False).to(self.device).eval()
         self.reference_db = None
-        if reference_db_path and Path(reference_db_path).exists():
-            self._load_reference_db(reference_db_path)
-        else:
-            logger.warning("No reference database found. Classification will use generic class names.")
+        self._loaded_files = None
+        self.reload_if_changed(model_path, reference_db_path)
+        if self.reference_db is None:
+            logger.warning("No reference database found. Bricks will be reported as Unknown until a model is trained.")
 
         # Image preprocessing
         self.transform = transforms.Compose([
@@ -151,6 +138,33 @@ class InferenceEngine:
 
         # Follows each brick so it is classified once, from two views where possible
         self.tracker = BrickTracker()
+
+    def reload_if_changed(self, model_path, reference_db_path):
+        """
+        Load the model and reference database if their files are new. Safe while running.
+
+        Returns:
+            True if something was loaded
+        """
+        def stamp(path):
+            path = Path(path) if path else None
+            return (str(path), path.stat().st_mtime_ns) if path and path.exists() else None
+
+        files = (stamp(model_path), stamp(reference_db_path))
+        if files == self._loaded_files:
+            return False
+        self._loaded_files = files  # also when loading fails, so a bad file is not retried on every call
+        if files[0]:
+            try:
+                model = LegoEmbeddingNet(embedding_dim=128, pretrained=False)
+                model.load_state_dict(torch.load(model_path, map_location=self.device))
+                self.model = model.to(self.device).eval()
+                logger.info(f"Loaded embedding model from {model_path}")
+            except Exception as e:
+                logger.error(f"Could not load model, keeping the current one: {e}")
+        if files[1]:
+            self._load_reference_db(reference_db_path)
+        return any(files)
 
     def _load_reference_db(self, db_path):
         """Load reference embedding database for nearest-neighbor classification."""
@@ -438,20 +452,16 @@ inference_engine = None
 def get_inference_engine(model_path=None, reference_db_path=None, num_classes=10, class_names=None):
     """Get or create the global inference engine."""
     global inference_engine
+    base_path = Path("/app/output") if Path("/app/output").exists() else Path(__file__).parent.parent / "output"
+    model_path = model_path or base_path / "models" / "lego_embedder_final.pth"
+    reference_db_path = reference_db_path or base_path / "reference_db.npz"
     if inference_engine is None:
-        # Default paths if not provided
-        if model_path is None:
-            base_path = Path("/app/output") if Path("/app/output").exists() else Path(__file__).parent.parent / "output"
-            model_path = base_path / "models" / "lego_embedder_final.pth"
-
-        if reference_db_path is None:
-            base_path = Path("/app/output") if Path("/app/output").exists() else Path(__file__).parent.parent / "output"
-            reference_db_path = base_path / "reference_db.npz"
-
         inference_engine = InferenceEngine(
             model_path=model_path,
             reference_db_path=reference_db_path,
             num_classes=num_classes,
             class_names=class_names
         )
+    else:
+        inference_engine.reload_if_changed(model_path, reference_db_path)
     return inference_engine

@@ -87,12 +87,13 @@ class LDrawRenderer:
             [0, 0, 0, 1]
         ])
 
-        return Rz @ Rx @ Ry
+        # LDraw's -Y axis points up; turn the part so that +Y does
+        return Rz @ Rx @ Ry @ np.diag([1, -1, -1, 1])
 
     def _project_vertex(self, vertex: np.ndarray, scale: float,
                         offset_x: float, offset_y: float) -> Tuple[int, int]:
         """Project 3D vertex to 2D screen coordinates (orthographic)."""
-        # LDraw: Y is up, we want screen Y to increase downward
+        # Y is up after the view transform, but down on screen
         x = int(vertex[0] * scale + offset_x)
         y = int(-vertex[1] * scale + offset_y)  # Flip Y
         return x, y
@@ -124,21 +125,16 @@ class LDrawRenderer:
         transformed_tris = []
         transformed_quads = []
 
-        rot_matrix = transform[:3, :3]
-
         for tri in part.triangles:
             verts = np.hstack([tri.vertices, np.ones((3, 1))])
             transformed = (transform @ verts.T).T[:, :3]
             normal = self._compute_normal(transformed)
-            # Transform normal
-            normal = rot_matrix @ normal
             transformed_tris.append((transformed, tri.color, normal))
 
         for quad in part.quads:
             verts = np.hstack([quad.vertices, np.ones((4, 1))])
             transformed = (transform @ verts.T).T[:, :3]
             normal = self._compute_normal(transformed)
-            normal = rot_matrix @ normal
             transformed_quads.append((transformed, quad.color, normal))
 
         return transformed_tris, transformed_quads

@@ -69,7 +69,8 @@ export default function TrainingPage() {
         }
 
         try {
-            await fetch(`${API_URL}/train/start?epochs=${settings.epochs}&batch_size=${settings.batch_size}&dataset=${settings.dataset}`, { method: 'POST' });
+            const res = await fetch(`${API_URL}/train/start?epochs=${settings.epochs}&batch_size=${settings.batch_size}&dataset=${settings.dataset}`, { method: 'POST' });
+            if (!res.ok) alert("Failed to start training: " + (await res.json()).detail);
             fetchStatus();
         } catch (e) {
             alert("Failed to start training: " + e);
@@ -124,13 +125,12 @@ export default function TrainingPage() {
                                         {status.checkpoint_loaded ? (
                                             <>
                                                 Training is <strong className="text-blue-400">improving the existing model</strong> ({status.checkpoint_path}).
-                                                All previously learned knowledge is preserved. New parts added to the dataset will be learned
-                                                while maintaining recognition of old parts.
+                                                Parts added in Settings are learned alongside the old ones. Parts you removed are forgotten.
                                             </>
                                         ) : (
                                             <>
                                                 Training is starting with <strong className="text-amber-400">ImageNet pretrained weights</strong>.
-                                                No existing LEGO model checkpoint was found. The model will learn from scratch.
+                                                There is no earlier model it can continue from.
                                             </>
                                         )}
                                     </p>
@@ -264,37 +264,19 @@ export default function TrainingPage() {
                         <h2 className="text-xl font-bold tracking-tight">Live Training Feed</h2>
 
                         {/* Image Preview */}
-                        <div className="grid grid-cols-3 gap-4">
-                            <div className="flex flex-col gap-2">
-                                <span className="text-xs font-bold text-zinc-500 uppercase">Anchor</span>
-                                <div className="aspect-square bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden relative">
-                                    {images?.anchor ? (
-                                        <img src={`data:image/jpeg;base64,${images.anchor}`} className="w-full h-full object-cover" />
-                                    ) : (
-                                        <div className="absolute inset-0 flex items-center justify-center text-zinc-700 text-xs">Waiting...</div>
-                                    )}
+                        <div className="grid grid-cols-3 md:grid-cols-6 gap-4">
+                            {Array.from({ length: 6 }, (_, i) => (
+                                <div key={i} className="flex flex-col gap-2">
+                                    <span className="text-xs font-bold text-zinc-500 font-mono">{images?.[i]?.part ?? "–"}</span>
+                                    <div className="aspect-square bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden relative">
+                                        {images?.[i] ? (
+                                            <img src={`data:image/jpeg;base64,${images[i].image}`} alt={`Training image of part ${images[i].part}`} className="w-full h-full object-cover" />
+                                        ) : (
+                                            <div className="absolute inset-0 flex items-center justify-center text-zinc-700 text-xs">Waiting...</div>
+                                        )}
+                                    </div>
                                 </div>
-                            </div>
-                            <div className="flex flex-col gap-2">
-                                <span className="text-xs font-bold text-zinc-500 uppercase">Positive</span>
-                                <div className="aspect-square bg-zinc-900 border border-emerald-900/50 rounded-lg overflow-hidden relative">
-                                    {images?.positive ? (
-                                        <img src={`data:image/jpeg;base64,${images.positive}`} className="w-full h-full object-cover" />
-                                    ) : (
-                                        <div className="absolute inset-0 flex items-center justify-center text-zinc-700 text-xs">Waiting...</div>
-                                    )}
-                                </div>
-                            </div>
-                            <div className="flex flex-col gap-2">
-                                <span className="text-xs font-bold text-zinc-500 uppercase">Negative</span>
-                                <div className="aspect-square bg-zinc-900 border border-red-900/50 rounded-lg overflow-hidden relative">
-                                    {images?.negative ? (
-                                        <img src={`data:image/jpeg;base64,${images.negative}`} className="w-full h-full object-cover" />
-                                    ) : (
-                                        <div className="absolute inset-0 flex items-center justify-center text-zinc-700 text-xs">Waiting...</div>
-                                    )}
-                                </div>
-                            </div>
+                            ))}
                         </div>
                     </div>
 
@@ -410,6 +392,17 @@ export default function TrainingPage() {
                                 </div>
                             </div>
 
+                            {status?.result && (
+                                <div className="bg-zinc-950 p-4 rounded-lg border border-zinc-800 mb-4">
+                                    <div className="text-xs text-zinc-500">Right part first time</div>
+                                    <div className="text-xl font-mono text-emerald-400">{(status.result.accuracy * 100).toFixed(0)}%</div>
+                                    <div className="text-xs text-zinc-500 mt-1">
+                                        Tested on {status.result.tested_on}
+                                        {status.result.previous_accuracy !== null && `. Last model: ${(status.result.previous_accuracy * 100).toFixed(0)}%`}
+                                    </div>
+                                </div>
+                            )}
+
                             {!isTraining ? (
                                 <button
                                     onClick={startTraining}
@@ -434,7 +427,7 @@ export default function TrainingPage() {
                         <div className="text-xs text-zinc-500 p-4 bg-zinc-950 rounded-lg border border-zinc-800 space-y-2">
                             <p>Training will use settings configured in the Settings tab.</p>
                             <p>Backbone: MobileNetV3</p>
-                            <p>Loss: TripletMargin</p>
+                            <p>Images: LDView renders, plus real photos if installed</p>
                             <div className="pt-2 mt-2 border-t border-zinc-800">
                                 <p className={`font-bold ${status?.checkpoint_loaded ? 'text-blue-400' : 'text-amber-400'}`}>
                                     {status?.checkpoint_loaded ? '⚡ Incremental Training Mode' : '🆕 Fresh Training Mode'}

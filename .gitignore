@@ -38,6 +38,7 @@ vision/data/rebrickable/
 vision/data/ldraw/
 vision/data/ldraw_renders/
 vision/data/real_photos/
-vision/photos.zip
+vision/data/real_photos.zip
+vision/data/ldview_views/
 vision/output/
 vision/complete.zip

@@ -3,22 +3,26 @@ Settings Manager for Lego Sorter Vision System
 
 Handles persistent storage and retrieval of user settings including:
 - Dataset selection (ldraw, ldview, rebrickable)
-- Training parameters (epochs, batch_size)
+- Training parameters (epochs, batch_size, parts)
 - Camera configuration (camera_type)
 """
 
 import json
 import logging
 from pathlib import Path
+from copy import deepcopy
 from typing import Dict, Any
+
+from training_data import DEFAULT_PARTS
 
 logger = logging.getLogger(__name__)
 
 # Default settings
 DEFAULT_SETTINGS = {
-    "dataset": "ldraw",
+    "dataset": "ldview",
     "epochs": 10,
-    "batch_size": 8,
+    "batch_size": 48,
+    "parts": list(DEFAULT_PARTS),  # part numbers to learn
     "camera_type": "usb",
     "video_file": None,
     "video_playback_speed": 1.0,
@@ -63,13 +67,13 @@ class SettingsManager:
                     settings = json.load(f)
                     logger.info(f"Loaded settings from {self.settings_path}")
                     # Merge with defaults to ensure all keys exist
-                    return {**DEFAULT_SETTINGS, **settings}
+                    return {**deepcopy(DEFAULT_SETTINGS), **settings}
             except Exception as e:
                 logger.error(f"Failed to load settings: {e}")
-                return DEFAULT_SETTINGS.copy()
+                return deepcopy(DEFAULT_SETTINGS)
         else:
             logger.info("No settings file found, using defaults")
-            return DEFAULT_SETTINGS.copy()
+            return deepcopy(DEFAULT_SETTINGS)
 
     def _save_settings(self) -> bool:
         """Save current settings to file."""
@@ -120,7 +124,7 @@ class SettingsManager:
 
     def reset(self) -> bool:
         """Reset all settings to defaults."""
-        self.settings = DEFAULT_SETTINGS.copy()
+        self.settings = deepcopy(DEFAULT_SETTINGS)
         return self._save_settings()
 
 

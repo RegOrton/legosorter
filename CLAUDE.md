@@ -104,11 +104,18 @@ docker-compose down
 
 ### Training the Model
 
-Training uses **Metric Learning** (Triplet Loss) with MobileNetV3 backbone to generate embeddings for LEGO brick classification.
+Training teaches a MobileNetV3 backbone to sort images into parts, then keeps its 128-number embedding and builds the reference database from it. The live engine switches to the new model by itself.
+
+Which parts are learned is the `parts` setting (Settings page, or `POST /settings`). Each needs a file in the LDraw library or `input/dat_files/`.
+
+**Get real photos first (strongly recommended)**. Renders alone are much weaker on a real camera:
+```bash
+docker-compose exec vision python3 src/get_real_photos.py   # 1.6 GB, once
+```
 
 **Start training via API**:
 ```bash
-curl -X POST "http://localhost:8000/train/start?epochs=10&batch_size=32"
+curl -X POST "http://localhost:8000/train/start?epochs=10&batch_size=48&dataset=ldview"
 ```
 
 **Check training status**:
@@ -116,12 +123,12 @@ curl -X POST "http://localhost:8000/train/start?epochs=10&batch_size=32"
 curl http://localhost:8000/train/status
 ```
 
-**Stop training**:
+**Stop training** (what was learned so far is saved):
 ```bash
 curl -X POST "http://localhost:8000/train/stop"
 ```
 
-**Or use the Frontend Dashboard**: Navigate to `http://localhost:3000/training` for live training visualization with triplet images and logs.
+**Or use the Frontend Dashboard**: Navigate to `http://localhost:3000/training` for live training images, logs and the new model's score.
 
 ### Testing and Validation
 
@@ -157,29 +164,20 @@ The vision system uses **embedding-based nearest-neighbor search** for classific
 
 #### How It Works
 
-1. **Training**: Model learns embeddings via triplet loss (anchor, positive, negative)
+1. **Training**: Model learns to sort images into parts; the layer before the sorting is the embedding
 2. **Reference Database**: Pre-computed embeddings for known parts stored in `reference_db.npz`
 3. **Classification**: At inference, compute embedding for detected object and find closest match using cosine similarity
 4. **Result**: Returns actual LEGO part ID (e.g., "3001", "3005") with similarity score (0-1)
 
 #### Building the Reference Database
 
-After training, generate reference embeddings:
+Training does this when it finishes. To rebuild it for an existing model, for example after adding photos:
 
 ```bash
-# In vision container
-docker-compose exec vision python src/build_reference_db.py
-
-# Or directly if running locally
-python vision/src/build_reference_db.py
+docker-compose exec vision python3 src/build_reference_db.py
 ```
 
-This creates `vision/output/reference_db.npz` containing:
-- `part_ids`: Array of part IDs (e.g., ["3001", "3003", "3004"])
-- `embeddings`: Averaged embeddings for each part (shape: [num_parts, 128])
-- `metadata`: Optional metadata for each part
-
-**Default settings**: 10 views per part, uses calibration background if available
+`vision/output/reference_db.npz` contains `part_ids`, `embeddings` (one averaged 128-number embedding per part) and `metadata`.
 
 #### Tracking and Two-View Classification
 
@@ -216,15 +214,15 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 ### Vision Service (`vision/src/`)
 
 - **`main_api.py`** - FastAPI server with endpoints for training, inference, video streaming, settings, and camera control
-- **`train.py`** - Training loop with threading, uses TrainingState for live updates, supports 3 dataset types
+- **`train.py`** - Trains the model in the background, builds the reference database, tests the result and puts it in use
+- **`training_data.py`** - Training images: LDView renders from every side mixed with real photos; also the two other datasets
+- **`get_real_photos.py`** - Downloads real LEGO photos and splits them into training and test sets
 - **`settings_manager.py`** - Persistent settings storage (dataset, epochs, batch_size, camera_type) saved to JSON
 - **`model.py`** - LegoEmbeddingNet (MobileNetV3 + metric learning)
-- **`dataset.py`** - LegoTripletDataset for triplet loss training (Rebrickable on-the-fly synthesis)
 - **`synthesizer.py`** - LegoSynthesizer generates synthetic training samples with perspective transforms, shadows, and camera effects (auto-loads calibration background)
 - **`generate_backgrounds.py`** - Generates synthetic background images (solid colors, gradients, textures) for training diversity
 - **`ldraw_parser.py`** - Parses LDraw .dat files and resolves subfile references to build 3D geometry
 - **`ldraw_renderer.py`** - Software 3D renderer for generating multi-view training images from LDraw models
-- **`ldraw_dataset.py`** - PyTorch dataset for training with multi-view LDraw renders
 - **`generate_ldraw_dataset.py`** - CLI tool to generate training images from LDraw library
 - **`ldview_renderer.py`** - LDView-based renderer for realistic 3D renders
 - **`generate_ldview_training_data.py`** - CLI to generate training data using LDView
@@ -240,7 +238,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 ### Frontend (`frontend/app/`)
 
 - **`page.tsx`** - Main dashboard with live video feed, bounding box visualization, auto-classification pipeline indicator, calibration controls, and machine controls
-- **`training/page.tsx`** - Training dashboard with live triplet visualization, logs, calibration background display, and training controls
+- **`training/page.tsx`** - Training dashboard with live training images, logs, calibration background display, and training controls
 - **`settings/page.tsx`** - Settings page for configuring dataset, training parameters, camera source, and video file upload
 - **`layout.tsx`** - Root layout
 - **`globals.css`** - Tailwind CSS styles
@@ -261,20 +259,22 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 
 ## Key Technical Details
 
-### Metric Learning Pipeline
+### Training Recipe
 
-The vision system uses **Triplet Loss** to learn embeddings:
-- **Anchor**: A synthetic image of a LEGO brick
-- **Positive**: Another synthetic image of the SAME brick (different rotation/position/background)
-- **Negative**: A synthetic image of a DIFFERENT brick
+Shared by the app, `build_reference_db.py` and the validation (`training_data.py`, `train.py`):
 
-The model (MobileNetV3) learns to place similar bricks close in embedding space and dissimilar bricks far apart.
+- LDView draws each part in white from 120 directions, from every side because bricks land any way up. 12 are kept for testing. Renders are cached in `data/ldview_views/`.
+- Every training image gets a random colour, light, size, turn, shadow and background. Half the backgrounds come from the calibrated belt, if there is one.
+- Half the images of a part are real photos, if `data/real_photos/train/<part>/` has any.
+- The loss is cross-entropy on the cosine similarity to one direction per part.
+- The finished model is scored on `data/real_photos/test/`, or on the held-out renders. The score is saved in `output/models/lego_embedder_final.json`, and the model before it in `lego_embedder_previous.pth`.
+- Training continues from the last model if it used the same recipe. Parts no longer in the setting are forgotten.
 
 ### Training Data Sources
 
 The system supports three training data sources (configurable via Settings page or API):
 
-#### 1. LDraw Python Software Renderer (Default)
+#### 1. LDraw Python Software Renderer
 
 Uses the [LDraw](https://www.ldraw.org/) 3D parts library to generate true multi-view training images:
 
@@ -291,7 +291,6 @@ python vision/src/generate_ldraw_dataset.py --num-parts 100 --views-per-color 8 
 **Key files:**
 - `ldraw_parser.py` - Parses .dat files, resolves subfile references, extracts 3D geometry
 - `ldraw_renderer.py` - Software 3D renderer with orthographic projection, shading, multi-view generation
-- `ldraw_dataset.py` - PyTorch dataset for triplet/classification training
 - `generate_ldraw_dataset.py` - CLI to generate training images
 
 **Advantages:**
@@ -299,21 +298,9 @@ python vision/src/generate_ldraw_dataset.py --num-parts 100 --views-per-color 8 
 - Consistent geometry across all angles
 - 23,000+ parts available in LDraw library
 
-#### 2. LDView Realistic 3D Renders
+#### 2. LDView Realistic 3D Renders (Default)
 
-Uses LDView command-line tool for photorealistic renders with proper lighting and shading:
-- Pre-generate training images from .dat files
-- Realistic lighting, shadows, and textures
-- Multiple camera angles per part
-
-**Setup:**
-```bash
-# Generate LDView training data
-python vision/src/generate_ldview_training_data.py \
-    --dat-dir vision/input/dat_files \
-    --output-dir vision/data/ldview_training \
-    --samples-per-part 20
-```
+Uses the LDView command-line tool, plus real photos if they are installed. Nothing needs to be generated beforehand; see Training Recipe.
 
 See `vision/LDVIEW_RENDERER.md` for detailed LDView setup instructions.
 
@@ -332,9 +319,10 @@ Uses single-viewpoint CGI renders from Rebrickable with aggressive real-time aug
 Settings are stored in `vision/output/settings.json` and persist across restarts:
 
 **Default Settings:**
-- Dataset: `ldraw` (LDraw Python renderer)
+- Dataset: `ldview` (LDView renders plus real photos)
 - Epochs: `10`
-- Batch Size: `8`
+- Batch Size: `48` (at least 32 is used)
+- Parts: 24 common parts
 - Camera Type: `usb`
 - Video File: `null` (none selected)
 - Video Playback Speed: `1.0` (normal speed)
@@ -342,7 +330,7 @@ Settings are stored in `vision/output/settings.json` and persist across restarts
 **Configure via Settings Page:**
 Navigate to `http://localhost:3000/settings` to configure:
 - Dataset source (ldraw, ldview, rebrickable)
-- Training parameters (epochs, batch size)
+- Training parameters (parts, epochs, batch size)
 - Camera source (usb, csi, http, video_file)
 - Video file selection and upload
 - Video playback speed
@@ -355,7 +343,7 @@ curl http://localhost:8000/settings
 # Update settings
 curl -X POST http://localhost:8000/settings \
   -H "Content-Type: application/json" \
-  -d '{"dataset": "ldview", "epochs": 20, "batch_size": 16, "camera_type": "http"}'
+  -d '{"dataset": "ldview", "epochs": 20, "parts": ["3001", "3003", "3004"], "camera_type": "http"}'
 
 # Reset to defaults
 curl -X POST http://localhost:8000/settings/reset
@@ -371,11 +359,8 @@ curl -X POST http://localhost:8000/settings/reset
 
 **Via API:**
 ```bash
-# Uses saved settings from settings.json
-curl -X POST "http://localhost:8000/train/start?epochs=20&batch_size=16&dataset=ldraw"
-
-# Or specify parameters directly
-curl -X POST "http://localhost:8000/train/start?epochs=20&batch_size=16&dataset=ldview"
+# Learns the parts in settings.json
+curl -X POST "http://localhost:8000/train/start?epochs=20&batch_size=48&dataset=ldview"
 ```
 
 ### Camera System
@@ -565,10 +550,9 @@ Planned:
 - Check API is responding: `curl http://localhost:8000/health`
 - Verify port 8000 is mapped in `docker-compose.yml`
 
-### Training fails with "No images found"
-- Check `vision/data/` contains brick images
-- Run `ingest_rebrickable.py` to download training images
-- Verify background image exists in `vision/data/backgrounds/`
+### Training stops with an ERROR
+- "No LDraw file for ...": check the part number in Settings, or put its `.dat` file in `vision/input/dat_files/`
+- "LDView not found": run inside Docker, which includes LDView and the LDraw library
 
 ## References
 

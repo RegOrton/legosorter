@@ -1,0 +1,336 @@
+"""
+Training images: LDView renders and real photos, varied so the model learns shape.
+
+A source has `parts` (list of part ids) and `sample(part, rng)`, which returns one
+224x224 BGR training image. train.py and build_reference_db.py both use these.
+"""
+
+import csv
+import logging
+import os
+import re
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from brick_tracker import crop_brick
+
+logger = logging.getLogger(__name__)
+
+SIZE = 224
+VIEWS_PER_PART = 120
+TEST_VIEWS = 12  # of those, never trained on
+PHOTO_SHARE = 0.5  # of the images of a part that has photos
+
+# Common parts, all with photos in the public archive that get_real_photos.py reads
+DEFAULT_PARTS = ("2357 3001 3002 3003 3004 3005 3009 3010 3020 3021 3022 3023 3024 3034 3039 3040b "
+                 "3069b 3622 3710 3832 15068 15573 85984 87079").split()
+PART_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
+
+def base_dir(name):
+    """The data, output or input folder, inside Docker or in a checkout."""
+    docker = Path("/app") / name
+    return docker if docker.exists() else Path(__file__).resolve().parent.parent / name
+
+
+def ldraw_dir():
+    """The LDraw parts library, or None."""
+    for candidate in (os.environ.get("LDRAWDIR"), base_dir("data") / "ldraw"):
+        if candidate and (Path(candidate) / "parts").is_dir():
+            return Path(candidate)
+    return None
+
+
+def find_part_files(parts):
+    """Map each part id to its .dat file: input/dat_files first, then the LDraw library."""
+    library = ldraw_dir()
+    folders = [base_dir("input") / "dat_files"] + ([library / "parts"] if library else [])
+    found, missing = {}, []
+    for part in parts:
+        if not PART_ID.match(part):
+            raise ValueError(f"'{part}' is not a part number")
+        path = next((f / f"{part}.dat" for f in folders if (f / f"{part}.dat").exists()), None)
+        if path:
+            found[part] = path
+        else:
+            missing.append(part)
+    if missing:
+        raise ValueError(f"No LDraw file for: {', '.join(missing)}. Looked in {', '.join(map(str, folders))}")
+    return found
+
+
+# --- Drawing one training image ---------------------------------------------------------------
+
+def turn(bgra, angle):
+    """Rotate a cut-out in the image plane and trim it."""
+    h, w = bgra.shape[:2]
+    side = int(np.hypot(h, w)) + 2
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1)
+    m[:, 2] += [(side - w) / 2, (side - h) / 2]
+    return trim(cv2.warpAffine(bgra, m, (side, side), flags=cv2.INTER_LINEAR))
+
+
+def trim(bgra):
+    ys, xs = np.where(bgra[..., 3] > 127)
+    if len(ys) == 0:
+        raise ValueError("The render is empty")
+    return bgra[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+
+
+def random_background(rng, side, belt=None):
+    """
+    A new background every time; with a few fixed ones the model memorises them.
+
+    Args:
+        belt: Picture of the empty belt. Half the backgrounds are cut from it if given
+    """
+    if belt is not None and min(belt.shape[:2]) > side and rng.random() < 0.5:
+        y, x = rng.integers(belt.shape[0] - side), rng.integers(belt.shape[1] - side)
+        patch = belt[y:y + side, x:x + side].astype(np.float32)
+        return np.clip(patch * rng.uniform(0.8, 1.2), 0, 255).astype(np.uint8)
+    grain = rng.normal(0, 1, (side // 4 + 2, side // 4 + 2)).astype(np.float32)
+    grain = cv2.resize(grain, (side, side), interpolation=cv2.INTER_CUBIC) * rng.uniform(0, 8)
+    ramp = np.linspace(-1, 1, side, dtype=np.float32)
+    ramp = ramp[None] * rng.uniform(-12, 12) + ramp[:, None] * rng.uniform(-12, 12)
+    tint = rng.uniform(-8, 8, 3).astype(np.float32)
+    return np.clip(rng.uniform(15, 245) + (grain + ramp)[..., None] + tint, 0, 255).astype(np.uint8)
+
+
+def add_shadow(frame, bgra, x, y, rng):
+    """A soft shadow on the belt beside the brick, whose top-left corner is at (x, y)."""
+    h, w = bgra.shape[:2]
+    mask = np.zeros(frame.shape[:2], np.float32)
+    mask[y:y + h, x:x + w] = bgra[..., 3] / 255
+    reach = max(h, w) * rng.uniform(0.03, 0.18)
+    angle = rng.uniform(0, 2 * np.pi)
+    move = np.float32([[1, 0, reach * np.cos(angle)], [0, 1, reach * np.sin(angle)]])
+    mask = cv2.GaussianBlur(cv2.warpAffine(mask, move, mask.shape[::-1]), (0, 0), max(reach * 0.5, 0.5))
+    return frame * (1 - rng.uniform(0.1, 0.6) * mask[..., None])
+
+
+def compose(render, rng, belt=None):
+    """One training image from a white render with transparency: random colour, light, size, turn and belt."""
+    bgra = turn(render, rng.uniform(0, 360)).astype(np.float32)
+    bgra[..., :3] = 255 * (bgra[..., :3] / 255) ** rng.uniform(0.6, 1.8)  # softer or harder lighting
+    bgra[..., :3] *= rng.uniform(0.1, 1.0, 3).astype(np.float32)
+    long_side = np.exp(rng.uniform(np.log(28), np.log(200)))  # a brick covers few pixels of a camera frame
+    scale = long_side / max(bgra.shape[:2])
+    bgra = cv2.resize(np.clip(bgra, 0, 255).astype(np.uint8), None, fx=scale, fy=scale,
+                      interpolation=cv2.INTER_AREA)
+    h, w = bgra.shape[:2]
+    side = int(max(h, w) * 1.5) + 4
+    x, y = (side - w) // 2, (side - h) // 2
+    frame = add_shadow(random_background(rng, side, belt), bgra, x, y, rng)
+    alpha = bgra[..., 3:].astype(np.float32) / 255
+    frame[y:y + h, x:x + w] = alpha * bgra[..., :3] + (1 - alpha) * frame[y:y + h, x:x + w]
+    if rng.random() < 0.3:
+        frame = cv2.GaussianBlur(frame, (3, 3), 0)
+    frame = np.clip(frame + rng.normal(0, rng.uniform(0, 4), frame.shape), 0, 255).astype(np.uint8)
+    dx, dy = rng.uniform(-0.05, 0.05, 2) * max(w, h)
+    crop = crop_brick(frame, {"x": x + dx, "y": y + dy, "width": w, "height": h}, fill=rng.uniform(0.75, 0.92))
+    return resize(crop)
+
+
+def resize(image):
+    shrink = image.shape[0] > SIZE
+    return cv2.resize(image, (SIZE, SIZE), interpolation=cv2.INTER_AREA if shrink else cv2.INTER_LINEAR)
+
+
+def pad_square(image):
+    """Pad to a square with the colour of the image border, without stretching the brick."""
+    h, w = image.shape[:2]
+    border = np.concatenate([image[0], image[-1], image[:, 0], image[:, -1]])
+    side = max(h, w)
+    out = np.empty((side, side, 3), np.uint8)
+    out[:] = np.median(border, axis=0)
+    y, x = (side - h) // 2, (side - w) // 2
+    out[y:y + h, x:x + w] = image
+    return resize(out)
+
+
+def vary_photo(image, rng):
+    """Vary a square photo: turn, zoom, light, colour and blur."""
+    border = [float(c) for c in np.median(image[:4].reshape(-1, 3), axis=0)]
+    m = cv2.getRotationMatrix2D((SIZE / 2, SIZE / 2), rng.uniform(0, 360), rng.uniform(0.75, 1.1))
+    out = cv2.warpAffine(image, m, (SIZE, SIZE), borderValue=border).astype(np.float32)
+    out = 255 * (out / 255) ** rng.uniform(0.6, 1.6) * rng.uniform(0.75, 1.0, 3).astype(np.float32)
+    if rng.random() < 0.3:
+        out = cv2.GaussianBlur(out, (5, 5), 0)
+    if rng.random() < 0.3:
+        out = out[..., rng.permutation(3)]  # swap channels: shape must not depend on colour
+    return np.clip(out + rng.normal(0, rng.uniform(0, 4), out.shape), 0, 255).astype(np.uint8)
+
+
+# --- Sources ----------------------------------------------------------------------------------
+
+def render_views(part_files, count, seed, cache_dir, progress=None):
+    """
+    White LDView renders of each part from `count` directions all around it.
+
+    Bricks land any way up, so every direction is equally likely. Renders are kept
+    in `cache_dir`, so only new parts take time on the next run.
+    """
+    from ldview_renderer import LDViewRenderer
+
+    library = ldraw_dir()
+    renderer = LDViewRenderer(ldraw_dir=str(library) if library else None, output_size=(SIZE, SIZE))
+    rng = np.random.default_rng(seed)
+    directions = [(np.degrees(np.arcsin(rng.uniform(-1, 1))), rng.uniform(0, 360)) for _ in range(count)]
+
+    def one(job):
+        part, i = job
+        path = Path(cache_dir) / part / f"{seed}_{i:03d}.png"
+        image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED) if path.exists() else None
+        if image is None:
+            image = renderer.render(str(part_files[part]), *directions[i], color=(255, 255, 255))
+            if image.shape[2] != 4:
+                raise RuntimeError(f"LDView gave no transparency for {part}")
+            image = trim(image)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            unfinished = path.with_suffix(".part.png")
+            cv2.imwrite(str(unfinished), image)
+            os.replace(unfinished, path)
+        return image
+
+    views = {}
+    with ThreadPoolExecutor(4) as pool:
+        for n, part in enumerate(part_files):
+            views[part] = list(pool.map(one, [(part, i) for i in range(count)]))
+            if progress:
+                progress(n + 1, len(part_files), part)
+    return views
+
+
+def load_photos(split, parts, folder=None):
+    """Real photos of the given parts, as {part: [square images]}. `split` is 'train' or 'test'."""
+    root = Path(folder) if folder else base_dir("data") / "real_photos"
+    photos = {}
+    for part in parts:
+        images = [cv2.imread(str(p)) for p in sorted((root / split / part).glob("*.jpg"))]
+        images = [pad_square(i) for i in images if i is not None]
+        if images:
+            photos[part] = images
+    return photos
+
+
+def load_belt():
+    """The part of the calibrated background that shows the belt, or None."""
+    path = base_dir("output") / "calibration_bg.npy"
+    if not path.exists():
+        return None
+    from settings_manager import get_settings_manager
+
+    belt = np.clip(np.load(str(path)), 0, 255).astype(np.uint8)
+    h, w = belt.shape[:2]
+    left, top, right, bottom = get_settings_manager().get("detector", {}).get("belt_region", (0, 0, 1, 1))
+    return belt[int(top * h):int(np.ceil(bottom * h)), int(left * w):int(np.ceil(right * w))]
+
+
+class RenderSource:
+    """LDView renders, mixed with real photos for the parts that have them."""
+
+    def __init__(self, parts, views=None, seed=1, progress=None):
+        self.parts = list(dict.fromkeys(parts))
+        self.belt = load_belt()
+        self.photos = load_photos("train", self.parts)
+        views = render_views(find_part_files(self.parts), views or VIEWS_PER_PART, seed,
+                             base_dir("data") / "ldview_views", progress)
+        self.views = {p: v[:-TEST_VIEWS] for p, v in views.items()}
+        self.test_views = {p: v[-TEST_VIEWS:] for p, v in views.items()}
+
+    def sample(self, part, rng):
+        photos = self.photos.get(part)
+        if photos and rng.random() < PHOTO_SHARE:
+            return vary_photo(photos[rng.integers(len(photos))], rng)
+        views = self.views[part]
+        return compose(views[rng.integers(len(views))], rng, self.belt)
+
+    def test_images(self, part, rng):
+        """Images made from directions the model has not been trained on."""
+        return [compose(view, rng, self.belt) for view in self.test_views[part]]
+
+    def count(self, part):
+        return len(self.views[part]) + len(self.photos.get(part, []))
+
+
+class ImageSource:
+    """Ready-made pictures on a plain background, as {part: [paths]}."""
+
+    def __init__(self, images, load=None):
+        self.images = {p: i for p, i in sorted(images.items()) if i}
+        self.parts = list(self.images)
+        self.load = load
+
+    def sample(self, part, rng):
+        path = self.images[part][rng.integers(len(self.images[part]))]
+        if self.load:
+            return resize(self.load(path))
+        image = cv2.imread(str(path))
+        if image is None:
+            raise ValueError(f"Cannot read {path}")
+        return vary_photo(pad_square(image), rng)
+
+    def test_images(self, part, rng):
+        """New variations. These datasets have too few pictures to keep some back."""
+        return [self.sample(part, rng) for _ in range(TEST_VIEWS)]
+
+    def count(self, part):
+        return len(self.images[part])
+
+
+def ldraw_source():
+    """Pictures made by generate_ldraw_dataset.py, named {part}_c{color}_v{view}.jpg."""
+    folder = base_dir("data") / "ldraw_renders"
+    images = defaultdict(list)
+    for path in sorted(folder.glob("*.jpg")):
+        match = re.match(r"^(.+?)_c\d+_v\d+\.jpg$", path.name)
+        if match:
+            images[match.group(1)].append(path)
+    if not images:
+        raise ValueError("LDraw renders not found. Run generate_ldraw_dataset.py first.")
+    return ImageSource(images)
+
+
+def rebrickable_source():
+    """Pictures from ingest_rebrickable.py, grouped by part number whatever their colour."""
+    from synthesizer import LegoSynthesizer
+
+    root = base_dir("data")
+    table = root / "rebrickable" / "elements.csv"
+    if not table.exists():
+        raise ValueError("Rebrickable data not found. Run ingest_rebrickable.py first.")
+    files = {p.stem: p for p in (root / "rebrickable" / "images" / "elements").glob("*.jpg")}
+    images = defaultdict(list)
+    with open(table, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            if row["element_id"] in files:
+                images[row["part_num"]].append(files[row["element_id"]])
+    if not images:
+        raise ValueError("No Rebrickable pictures found. Run ingest_rebrickable.py first.")
+    return ImageSource(images, LegoSynthesizer(root / "backgrounds", output_size=(SIZE, SIZE)).generate_sample)
+
+
+# --- Preparing images for the model -------------------------------------------------------------
+
+_MEAN = np.array([0.485, 0.456, 0.406], np.float32)
+_STD = np.array([0.229, 0.224, 0.225], np.float32)
+
+
+def to_tensor(images):
+    """BGR images to a normalised batch, the same way inference.py prepares them."""
+    import torch
+
+    batch = (np.stack(images)[..., ::-1].astype(np.float32) / 255 - _MEAN) / _STD
+    return torch.from_numpy(batch.transpose(0, 3, 1, 2).copy())
+
+
+def embed(model, images, device, batch=64):
+    import torch
+
+    with torch.no_grad():
+        return np.concatenate([model(to_tensor(images[i:i + batch]).to(device)).cpu().numpy()
+                               for i in range(0, len(images), batch)])

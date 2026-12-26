@@ -1,18 +1,29 @@
-import torch
-import torch.nn as nn
-import torch.optim as optim
-from dataset import get_dataloader
-from model import LegoEmbeddingNet
-import argparse
-from pathlib import Path
+"""
+Train the brick recognition model.
+
+The network learns to sort training images into parts. The layer that does the
+sorting is thrown away afterwards; what is kept is the 128-number embedding before it,
+which inference compares with the reference database built at the end of training.
+"""
+
+import base64
+import json
 import logging
+import os
+import shutil
 import threading
 import time
-import base64
+from concurrent.futures import ThreadPoolExecutor
+
 import cv2
 import numpy as np
+import torch
+import torch.nn.functional as F
 
-# Setup Logging
+import training_data
+from build_reference_db import reference_embeddings, save_reference_db
+from model import LegoEmbeddingNet
+
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
@@ -21,431 +32,274 @@ DATASET_REBRICKABLE = "rebrickable"
 DATASET_LDRAW = "ldraw"
 DATASET_LDVIEW = "ldview"
 
+RECIPE = 2  # a model trained with another recipe is not continued, but replaced
+IMAGES_PER_PART = 160  # per epoch
+MIN_BATCH = 32  # smaller batches make the network's running averages too noisy
+SCALE = 16.0
+PEAK_LR = 3e-3
+PEAK_LR_CONTINUE = 1e-3
+
+
 class TrainingState:
     def __init__(self):
         self.is_running = False
+        self.logs = []
+        self.reset()
+
+    def reset(self):
         self.epoch = 0
         self.total_epochs = 0
         self.loss = 0.0
-        self.logs = []
-        self.latest_images = None # { 'anchor': b64, 'positive': b64, 'negative': b64 }
-        self.loss_history = []  # List of (epoch, loss) tuples
-        self.timing_stats = {
-            'data_generation': 0.0,
-            'forward_pass': 0.0,
-            'backward_pass': 0.0,
-            'total_time': 0.0
-        }
+        self.latest_images = None  # [{'part': id, 'image': base64 JPEG}]
+        self.loss_history = []  # [{'epoch', 'loss'}]
+        self.timing_stats = {'data_generation': 0.0, 'forward_pass': 0.0, 'backward_pass': 0.0, 'total_time': 0.0}
         self.batch_number = 0
         self.total_batches = 0
-
-        # Training statistics per part
-        # {part_id: {'views': count, 'epochs': epochs_trained, 'samples': samples_seen, 'loss_avg': avg_loss}}
-        self.parts_stats = {}
-
-        # Checkpoint status
+        self.parts_stats = {}  # {part_id: {'views', 'epochs', 'samples', 'loss_sum'}}
         self.checkpoint_loaded = False
         self.checkpoint_path = None
+        self.result = None  # {'accuracy', 'tested_on', 'previous_accuracy'}
 
     def log(self, message):
+        logger.info(message)
         self.logs.append(message)
         if len(self.logs) > 100:
             self.logs.pop(0)
 
+
 state = TrainingState()
 
-def tensor_to_b64(tensor):
-    # tensor: (3, 224, 224)
-    # Un-normalize
-    # Mean: [0.485, 0.456, 0.406], Std: [0.229, 0.224, 0.225]
-    mean = np.array([0.485, 0.456, 0.406]).reshape(3, 1, 1)
-    std = np.array([0.229, 0.224, 0.225]).reshape(3, 1, 1)
-    
-    img = tensor.cpu().numpy()
-    img = img * std + mean # Denormalize
-    img = np.clip(img * 255, 0, 255).astype(np.uint8)
-    img = np.transpose(img, (1, 2, 0)) # CHW -> HWC
-    
-    # Convert RGB to BGR for OpenCV encoding if needed, but we output base64 for web (RGB usually assumed or PNG)
-    # OpenCV encodes BGR by default, so if we want RGB in web, we should swap if using cv2.imencode.
-    # Actually, let's keep it simple. cv2 expects BGR. 
-    # Our input was RGB. So img is RGB. 
-    # cv2.imencode expects BGR. So we convert RGB -> BGR.
-    img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
-    
-    _, buffer = cv2.imencode('.jpg', img)
-    b64 = base64.b64encode(buffer).decode('utf-8')
-    return b64
+
+def to_b64(image):
+    _, buffer = cv2.imencode('.jpg', image)
+    return base64.b64encode(buffer).decode('utf-8')
+
 
 class Trainer:
     def __init__(self):
         self.stop_event = threading.Event()
         self.thread = None
 
-    def _get_dataset_parts_info(self, dataloader):
+    def start_training(self, epochs=10, batch_size=48, limit=None, dataset_type=DATASET_LDVIEW, parts=None):
         """
-        Extract part information from dataset for statistics tracking.
-        Returns: {part_id: views_count} or None if not available
+        Start training in the background.
+
+        Args:
+            epochs: Passes; each shows IMAGES_PER_PART images of every part
+            batch_size: Images per step (at least MIN_BATCH are used)
+            limit: Images per epoch, to make a short test run
+            dataset_type: Where the images come from
+            parts: Part numbers to learn (LDView only; the other datasets use the parts they hold)
         """
-        try:
-            dataset = dataloader.dataset
-
-            # LDraw dataset
-            if hasattr(dataset, 'parts') and hasattr(dataset, 'part_images'):
-                return {part_id: len(dataset.part_images[part_id])
-                        for part_id in dataset.parts}
-
-            # LDView dataset
-            elif hasattr(dataset, 'dat_files'):
-                parts_info = {}
-                for dat_file in dataset.dat_files:
-                    part_id = dat_file.stem  # Extract filename without extension
-                    parts_info[part_id] = 1  # LDView generates on-the-fly, count as 1 base
-                return parts_info
-
-            # Rebrickable dataset
-            elif hasattr(dataset, 'class_names'):
-                return {part_id: 1 for part_id in dataset.class_names}
-
-            return None
-        except Exception as e:
-            logger.error(f"Could not extract parts info from dataset: {e}")
-            return None
-
-    def _get_anchor_part_id(self, dataloader, batch_idx):
-        """
-        Get the anchor part ID for a given batch index.
-        Works for LDraw, LDView, and Rebrickable datasets.
-        """
-        try:
-            dataset = dataloader.dataset
-
-            # LDraw dataset: part_idx = batch_idx % len(dataset.parts)
-            if hasattr(dataset, 'parts'):
-                part_idx = batch_idx % len(dataset.parts)
-                return dataset.parts[part_idx]
-
-            # LDView dataset: track by cycling through dat_files
-            elif hasattr(dataset, 'dat_files'):
-                if hasattr(dataset, 'dat_files') and len(dataset.dat_files) > 0:
-                    part_idx = batch_idx % len(dataset.dat_files)
-                    return dataset.dat_files[part_idx].stem  # Return filename without extension
-
-            # Rebrickable dataset: track by cycling through class_names
-            elif hasattr(dataset, 'class_names'):
-                if hasattr(dataset, 'class_names') and len(dataset.class_names) > 0:
-                    part_idx = batch_idx % len(dataset.class_names)
-                    return dataset.class_names[part_idx]
-
-            return None
-        except Exception as e:
-            logger.error(f"Could not get anchor part for batch: {e}")
-            return None
-
-    def start_training(self, epochs=10, batch_size=32, limit=None, dataset_type=DATASET_LDRAW):
         if self.thread and self.thread.is_alive():
             return False, "Training already running"
 
         self.stop_event.clear()
-        self.thread = threading.Thread(
-            target=self._train_loop,
-            args=(epochs, batch_size, limit, dataset_type)
-        )
+        state.reset()
+        state.is_running = True
+        state.total_epochs = epochs
+        self.thread = threading.Thread(target=self._run, args=(epochs, batch_size, limit, dataset_type, parts),
+                                       daemon=True)
         self.thread.start()
         return True, f"Training started with {dataset_type} dataset"
 
     def stop_training(self):
+        """Stop early. What was learned so far is still saved."""
         if not self.thread or not self.thread.is_alive():
             return False, "Training not running"
 
         self.stop_event.set()
-        self.thread.join(timeout=5)
-        return True, "Stopping training..."
+        state.log("Stopping after this step, then saving the model...")
+        return True, "Stopping training and saving the model..."
 
-    def _train_loop(self, epochs, batch_size, limit, dataset_type):
-        state.is_running = True
-        state.total_epochs = epochs
-        state.epoch = 0
-        state.loss = 0.0
-        state.log(f"Initializing training with {dataset_type} dataset...")
-
+    def _run(self, *args):
         try:
-            device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-            state.log(f"Device: {device}")
-
-            data_dir = "/app/data"
-            if not Path(data_dir).exists():
-                data_dir = str(Path(__file__).resolve().parent.parent / "data")
-
-            # Load appropriate dataset
-            if dataset_type == DATASET_LDRAW:
-                from ldraw_dataset import get_ldraw_dataloader
-                ldraw_renders_dir = Path(data_dir) / "ldraw_renders"
-                if not ldraw_renders_dir.exists():
-                    state.log("ERROR: LDraw renders not found. Run generate_ldraw_dataset.py first.")
-                    state.is_running = False
-                    return
-                dataloader = get_ldraw_dataloader(ldraw_renders_dir, batch_size=batch_size, limit=limit)
-                state.log(f"Loaded LDraw dataset with {len(dataloader.dataset.parts)} parts")
-
-                # Initialize parts stats for LDraw
-                parts_info = self._get_dataset_parts_info(dataloader)
-                if parts_info:
-                    for part_id, views_count in parts_info.items():
-                        state.parts_stats[part_id] = {
-                            'views': views_count,
-                            'epochs': 0.0,
-                            'samples': 0,
-                            'loss_values': []
-                        }
-            elif dataset_type == DATASET_LDVIEW:
-                # LDView generates images on-the-fly during training
-                from ldview_dataset import get_ldview_dataloader
-                dat_dir = Path(data_dir).parent / "input" / "dat_files"
-                if not dat_dir.exists():
-                    state.log(f"ERROR: .dat files directory not found at {dat_dir}")
-                    state.log("Please create the directory and add .dat files, or use a different dataset.")
-                    state.is_running = False
-                    return
-                dat_files_count = len(list(dat_dir.glob("*.dat")))
-                if dat_files_count == 0:
-                    state.log(f"ERROR: No .dat files found in {dat_dir}")
-                    state.log("Please add .dat files to the directory, or use a different dataset.")
-                    state.is_running = False
-                    return
-
-                # Load calibration background if available
-                base_path = Path("/app/output") if Path("/app/output").exists() else Path(__file__).parent.parent / "output"
-                calib_path = base_path / "calibration_bg.npy"
-                background_path = None
-
-                if calib_path.exists():
-                    # Save calibration as temporary image file for LDView
-                    import numpy as np
-                    bg_frame = np.load(str(calib_path))
-                    temp_bg_path = base_path / "calibration_bg_temp.jpg"
-                    cv2.imwrite(str(temp_bg_path), bg_frame.astype(np.uint8))
-                    background_path = str(temp_bg_path)
-                    state.log(f"Using calibration background for training: {bg_frame.shape}")
-                else:
-                    state.log("No calibration found - using default backgrounds")
-
-                # Generate 1000 triplets per epoch on-the-fly
-                samples_per_epoch = limit if limit else 1000
-                dataloader = get_ldview_dataloader(
-                    dat_dir,
-                    batch_size=batch_size,
-                    samples_per_epoch=samples_per_epoch,
-                    background_path=background_path
-                )
-                state.log(f"Loaded LDView on-the-fly renderer with {dat_files_count} .dat files")
-                state.log(f"Will generate {samples_per_epoch} triplets per epoch in real-time")
-
-                # Initialize parts stats for LDView
-                parts_info = self._get_dataset_parts_info(dataloader)
-                if parts_info:
-                    for part_id, views_count in parts_info.items():
-                        state.parts_stats[part_id] = {
-                            'views': views_count,
-                            'epochs': 0.0,
-                            'samples': 0,
-                            'loss_values': []
-                        }
-            else:
-                # Rebrickable uses the synthesizer which automatically loads calibration background
-                dataloader = get_dataloader(data_dir, batch_size=batch_size, limit=limit)
-                # Check if calibration background was loaded by synthesizer
-                base_path = Path("/app/output") if Path("/app/output").exists() else Path(__file__).parent.parent / "output"
-                calib_path = base_path / "calibration_bg.npy"
-                if calib_path.exists():
-                    state.log("Loaded Rebrickable dataset with calibration background")
-                else:
-                    state.log("Loaded Rebrickable dataset with synthetic backgrounds")
-
-                # Initialize parts stats for Rebrickable
-                parts_info = self._get_dataset_parts_info(dataloader)
-                if parts_info:
-                    for part_id, views_count in parts_info.items():
-                        state.parts_stats[part_id] = {
-                            'views': views_count,
-                            'epochs': 0.0,
-                            'samples': 0,
-                            'loss_values': []
-                        }
-
-            model = LegoEmbeddingNet(embedding_dim=128).to(device)
-
-            # Load existing checkpoint if available to continue training
-            save_path = Path(data_dir).parent / "output" / "models"
-            save_path.mkdir(parents=True, exist_ok=True)
-            checkpoint_path = save_path / "lego_embedder_final.pth"
-
-            if checkpoint_path.exists():
-                try:
-                    model.load_state_dict(torch.load(checkpoint_path, map_location=device))
-                    state.checkpoint_loaded = True
-                    state.checkpoint_path = str(checkpoint_path.name)
-                    state.log(f"✓ Loaded existing model from {checkpoint_path.name} - continuing training")
-                    state.log(f"⚠ IMPORTANT: Training will IMPROVE existing model, not replace it")
-                except Exception as e:
-                    state.checkpoint_loaded = False
-                    state.checkpoint_path = None
-                    state.log(f"⚠ Could not load checkpoint ({e}) - training from scratch")
-            else:
-                state.checkpoint_loaded = False
-                state.checkpoint_path = None
-                state.log("No existing checkpoint found - training from scratch with ImageNet weights")
-
-            criterion = nn.TripletMarginLoss(margin=1.0, p=2)
-            optimizer = optim.Adam(model.parameters(), lr=0.001)
-            
-            model.train()
-            
-            for epoch in range(epochs):
-                if self.stop_event.is_set():
-                    state.log("Training interrupted by user.")
-                    break
-
-                state.epoch = epoch + 1
-                total_loss = 0.0
-                batches = 0
-                epoch_start = time.time()
-
-                # Reset timing stats for this epoch
-                epoch_data_gen = 0.0
-                epoch_forward = 0.0
-                epoch_backward = 0.0
-                state.total_batches = len(dataloader)
-
-                for i, (anchor, positive, negative) in enumerate(dataloader):
-                    state.batch_number = i
-                    if self.stop_event.is_set():
-                        break
-
-                    batch_start = time.time()
-
-                    # Timing: Data loading (done by dataloader before this point)
-                    data_load_time = time.time() - batch_start
-
-                    # Timing: GPU transfer
-                    transfer_start = time.time()
-                    anchor, positive, negative = anchor.to(device), positive.to(device), negative.to(device)
-                    transfer_time = time.time() - transfer_start
-
-                    # Timing: Forward pass
-                    forward_start = time.time()
-                    optimizer.zero_grad()
-                    emb_a = model(anchor)
-                    emb_p = model(positive)
-                    emb_n = model(negative)
-                    loss = criterion(emb_a, emb_p, emb_n)
-                    forward_time = time.time() - forward_start
-
-                    # Timing: Backward pass
-                    backward_start = time.time()
-                    loss.backward()
-                    optimizer.step()
-                    backward_time = time.time() - backward_start
-
-                    batch_total_time = time.time() - batch_start
-
-                    total_loss += loss.item()
-                    batches += 1
-
-                    # Update per-part statistics
-                    if state.parts_stats:
-                        anchor_part_id = self._get_anchor_part_id(dataloader, i)
-                        if anchor_part_id and anchor_part_id in state.parts_stats:
-                            part_stat = state.parts_stats[anchor_part_id]
-                            part_stat['samples'] += anchor.size(0)  # Batch size
-                            part_stat['loss_values'].append(loss.item())
-                            # Accumulate epochs as partial: (batches_for_part / total_batches_per_epoch)
-                            part_stat['epochs'] += (anchor.size(0) / len(dataloader.dataset)) if len(dataloader.dataset) > 0 else 0
-
-                    # Accumulate timing stats
-                    epoch_data_gen += data_load_time
-                    epoch_forward += forward_time
-                    epoch_backward += backward_time
-
-                    # Log detailed timing every 5 batches
-                    if i % 5 == 0:
-                        state.log(f"Batch {i}: Total={batch_total_time:.3f}s (Transfer={transfer_time:.3f}s, Forward={forward_time:.3f}s, Backward={backward_time:.3f}s) Loss={loss.item():.4f}")
-
-                    # Update metrics and timing stats
-                    state.loss = loss.item()
-
-                    # Update timing stats with percentages
-                    total_time_so_far = epoch_data_gen + epoch_forward + epoch_backward
-                    if total_time_so_far > 0:
-                        state.timing_stats = {
-                            'data_generation': (epoch_data_gen / total_time_so_far) * 100,
-                            'forward_pass': (epoch_forward / total_time_so_far) * 100,
-                            'backward_pass': (epoch_backward / total_time_so_far) * 100,
-                            'total_time': total_time_so_far
-                        }
-
-                    # Cache batch tensors for continuous display
-                    try:
-                        # Convert all samples in batch to base64 once
-                        batch_images = []
-                        for sample_idx in range(anchor.size(0)):
-                            batch_images.append({
-                                'anchor': tensor_to_b64(anchor[sample_idx]),
-                                'positive': tensor_to_b64(positive[sample_idx]),
-                                'negative': tensor_to_b64(negative[sample_idx])
-                            })
-
-                        # Start background thread to continuously loop through samples
-                        # This keeps UI updating while next batch is being generated
-                        import threading
-                        import time as time_module
-
-                        def update_display():
-                            while state.is_running:
-                                for imgs in batch_images:
-                                    if not state.is_running:
-                                        break
-                                    state.latest_images = imgs
-                                    time_module.sleep(0.2)  # 200ms per sample
-
-                        # Stop previous display thread if exists
-                        if hasattr(state, 'display_thread') and state.display_thread and state.display_thread.is_alive():
-                            pass  # Will be replaced by new batch
-
-                        # Start new display thread
-                        state.display_thread = threading.Thread(target=update_display, daemon=True)
-                        state.display_thread.start()
-
-                    except Exception as e:
-                        # Don't crash training loop if preview fails
-                        print(f"Preview error: {e}")
-                
-                epoch_time = time.time() - epoch_start
-                avg_loss = total_loss / batches if batches > 0 else 0
-                time_per_batch = epoch_time / batches if batches > 0 else 0
-                state.log(f"Epoch {epoch+1} done in {epoch_time:.2f}s. Avg Loss: {avg_loss:.4f}, Time/Batch: {time_per_batch:.3f}s, Batches: {batches}")
-
-                # Add to loss history
-                state.loss_history.append({
-                    'epoch': epoch + 1,
-                    'loss': avg_loss
-                })
-
-                # Checkpoint
-                checkpoint_start = time.time()
-                torch.save(model.state_dict(), save_path / f"lego_embedder_epoch_{epoch+1}.pth")
-                checkpoint_time = time.time() - checkpoint_start
-                state.log(f"Checkpoint saved in {checkpoint_time:.3f}s")
-            
-            if not self.stop_event.is_set():
-                state.log("Training Complete.")
-                torch.save(model.state_dict(), save_path / "lego_embedder_final.pth")
-                
+            self._train(*args)
         except Exception as e:
-            logger.error(f"Training crashed: {e}")
-            state.log(f"Error: {e}")
+            logger.exception("Training failed")
+            state.log(f"ERROR: {e}")
         finally:
             state.is_running = False
+
+    def _make_source(self, dataset_type, parts):
+        if dataset_type == DATASET_LDRAW:
+            return training_data.ldraw_source()
+        if dataset_type == DATASET_REBRICKABLE:
+            return training_data.rebrickable_source()
+
+        def progress(done, total, part):
+            if self.stop_event.is_set():
+                raise RuntimeError("Stopped before training began")
+            state.log(f"Rendered {part} ({done}/{total})")
+
+        source = training_data.RenderSource(parts or training_data.DEFAULT_PARTS, progress=progress)
+        photos = sum(map(len, source.photos.values()))
+        if photos:
+            state.log(f"Using {photos} real photos of {len(source.photos)} parts")
+        else:
+            state.log("No real photos found. Renders alone are much weaker on a real camera: see get_real_photos.py")
+        return source
+
+    def _load_previous(self, model, models_dir, device):
+        """Continue from the last model if it was trained with this recipe. Returns its info, or None."""
+        checkpoint, info_path = models_dir / "lego_embedder_final.pth", models_dir / "lego_embedder_final.json"
+        if not checkpoint.exists():
+            state.log("No model yet: starting from ImageNet weights")
+            return None
+        info = json.loads(info_path.read_text()) if info_path.exists() else {}
+        if info.get("recipe") != RECIPE:
+            state.log("The saved model was trained the old way: starting again from ImageNet weights")
+            return None
+        model.load_state_dict(torch.load(checkpoint, map_location=device))
+        state.checkpoint_loaded, state.checkpoint_path = True, checkpoint.name
+        state.log(f"Continuing from {checkpoint.name}")
+        return info
+
+    @staticmethod
+    def _starting_centres(source, previous, db_path, device):
+        """One direction per part. Known parts start where the last model put them."""
+        centres = F.normalize(torch.randn(len(source.parts), 128), dim=1)
+        if previous and db_path.exists():
+            saved = np.load(str(db_path), allow_pickle=True)
+            known = dict(zip(saved["part_ids"].tolist(), saved["embeddings"]))
+            for i, part in enumerate(source.parts):
+                if part in known:
+                    centres[i] = F.normalize(torch.tensor(known[part], dtype=torch.float32), dim=0)
+        return torch.nn.Parameter(centres.to(device))
+
+    def _train(self, epochs, batch_size, limit, dataset_type, parts):
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        state.log(f"Preparing {dataset_type} images (training on {device})...")
+        source = self._make_source(dataset_type, parts)
+        if len(source.parts) < 2:
+            raise ValueError("Training needs at least 2 parts")
+        n = len(source.parts)
+        if batch_size < MIN_BATCH:
+            state.log(f"Using a batch size of {MIN_BATCH}; {batch_size} is too small to train well")
+            batch_size = MIN_BATCH
+        images_per_epoch = min(limit or n * IMAGES_PER_PART, n * IMAGES_PER_PART)
+        steps = max(images_per_epoch // batch_size, 1)
+        state.log(f"{n} parts, {steps} steps of {batch_size} images per epoch")
+
+        models_dir = training_data.base_dir("output") / "models"
+        models_dir.mkdir(parents=True, exist_ok=True)
+        db_path = models_dir.parent / "reference_db.npz"
+        model = LegoEmbeddingNet(embedding_dim=128).to(device)
+        previous = self._load_previous(model, models_dir, device)
+        for m in model.modules():
+            if isinstance(m, torch.nn.BatchNorm2d):
+                m.momentum = 0.1  # MobileNet's 0.01 needs thousands of steps to settle
+        centres = self._starting_centres(source, previous, db_path, device)
+        optimizer = torch.optim.AdamW([*model.parameters(), centres], lr=1e-3, weight_decay=1e-2)
+        scheduler = torch.optim.lr_scheduler.OneCycleLR(
+            optimizer, PEAK_LR_CONTINUE if previous else PEAK_LR, total_steps=max(epochs * steps, 2))
+
+        state.parts_stats = {p: {'views': source.count(p), 'epochs': 0.0, 'samples': 0, 'loss_sum': 0.0}
+                             for p in source.parts}
+        state.total_batches = steps
+        rng = np.random.default_rng()
+
+        def make_batch():
+            which = np.concatenate([rng.permutation(n) for _ in range(batch_size // n + 1)])[:batch_size]
+            return which, [source.sample(source.parts[k], rng) for k in which]
+
+        model.train()
+        done_steps = 0
+        # One helper thread prepares the next batch while the network works on this one
+        with ThreadPoolExecutor(1) as helper:
+            upcoming = helper.submit(make_batch)
+            for epoch in range(epochs):
+                state.epoch = epoch + 1
+                losses, spent = [], np.zeros(3)
+                for step in range(steps):
+                    if self.stop_event.is_set():
+                        break
+                    t0 = time.time()
+                    which, images = upcoming.result()
+                    upcoming = helper.submit(make_batch)
+                    t1 = time.time()
+                    embeddings = model(training_data.to_tensor(images).to(device))
+                    similarity = embeddings @ F.normalize(centres, dim=1).T
+                    each = F.cross_entropy(similarity * SCALE, torch.from_numpy(which).to(device), reduction='none')
+                    t2 = time.time()
+                    optimizer.zero_grad()
+                    each.mean().backward()
+                    optimizer.step()
+                    scheduler.step()
+                    done_steps += 1
+                    losses.append(each.mean().item())
+                    spent += (t1 - t0, t2 - t1, time.time() - t2)
+                    self._report_step(step, which, images, each.tolist(), source.parts, images_per_epoch / n, spent)
+                if losses:
+                    average = float(np.mean(losses))
+                    state.loss_history.append({'epoch': epoch + 1, 'loss': average})
+                    state.log(f"Epoch {epoch + 1}: loss {average:.3f} in {spent.sum():.0f}s")
+                    torch.save(model.state_dict(), models_dir / "lego_embedder_latest.pth")
+                if self.stop_event.is_set():
+                    break
+            upcoming.cancel()
+
+        if done_steps == 0:
+            state.log("Stopped before anything was learned. The previous model is unchanged.")
+            return
+        self._finish(model, source, device, models_dir, db_path, previous, done_steps, dataset_type)
+
+    @staticmethod
+    def _report_step(step, which, images, losses, parts, per_part, spent):
+        state.batch_number = step + 1
+        state.loss = float(np.mean(losses))
+        for k, loss in zip(which, losses):
+            stats = state.parts_stats[parts[k]]
+            stats['samples'] += 1
+            stats['loss_sum'] += loss
+            stats['epochs'] = stats['samples'] / per_part
+        total = max(spent.sum(), 1e-9)
+        state.timing_stats = {'data_generation': spent[0] / total * 100, 'forward_pass': spent[1] / total * 100,
+                              'backward_pass': spent[2] / total * 100, 'total_time': float(spent.sum())}
+        if step % 2 == 0:
+            state.latest_images = [{'part': parts[k], 'image': to_b64(i)} for k, i in zip(which[:6], images[:6])]
+
+    def _finish(self, model, source, device, models_dir, db_path, previous, steps, dataset_type):
+        """Build the reference database, test the model, and put both in place."""
+        model.eval()
+        state.log("Building the reference database...")
+        references = reference_embeddings(model, source, device)
+        accuracy, tested_on = self._test(model, source, references, device)
+        before = previous.get("accuracy") if previous and previous.get("tested_on") == tested_on else None
+        state.result = {'accuracy': accuracy, 'tested_on': tested_on, 'previous_accuracy': before}
+
+        final, info_path = models_dir / "lego_embedder_final.pth", models_dir / "lego_embedder_final.json"
+        if final.exists():
+            shutil.copy(final, models_dir / "lego_embedder_previous.pth")
+        unfinished = models_dir / "lego_embedder_final.part"
+        torch.save(model.state_dict(), unfinished)
+        info_path.unlink(missing_ok=True)
+        os.replace(unfinished, final)
+        save_reference_db(db_path, source.parts, references)
+        info_path.write_text(json.dumps({"recipe": RECIPE, "dataset": dataset_type, "parts": source.parts,
+                                         "steps": steps, "accuracy": accuracy, "tested_on": tested_on}, indent=2))
+        state.log(f"Right part first time: {accuracy:.0%} of {tested_on}" +
+                  (f" (last model: {before:.0%})" if before is not None else ""))
+        state.log("Training complete. The new model is in use.")
+
+    @staticmethod
+    def _test(model, source, references, device):
+        """Accuracy on real photos kept out of training or, without any, on new made-up images."""
+        photos = training_data.load_photos("test", source.parts)
+        if photos:
+            images = [i for p in photos for i in photos[p]]
+            labels = [p for p in photos for _ in photos[p]]
+            tested_on = f"{len(images)} real photos of {len(photos)} parts"
+        else:
+            rng = np.random.default_rng(3)
+            by_part = {p: source.test_images(p, rng) for p in source.parts}
+            images = [i for p in by_part for i in by_part[p]]
+            labels = [p for p in by_part for _ in by_part[p]]
+            tested_on = f"{len(images)} made-up images of {len(source.parts)} parts (no real photos to test on)"
+        unit = references / np.linalg.norm(references, axis=1, keepdims=True)
+        best = np.argmax(training_data.embed(model, images, device) @ unit.T, axis=1)
+        return float(np.mean([source.parts[b] == label for b, label in zip(best, labels)])), tested_on
+
 
 # Global instance
 training_manager = Trainer()

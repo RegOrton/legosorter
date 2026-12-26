@@ -8,12 +8,11 @@
 from pathlib import Path
 
 import cv2
-import numpy as np
 
 EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
 
-def load_crops(root, parts):
+def load_crops(root, parts, pad_square):
     """Photos already cropped to one brick: <dir>/<part id>/*.jpg. Returns square images and labels."""
     images, labels = [], []
     for part in parts:
@@ -28,18 +27,6 @@ def load_crops(root, parts):
     if missing:
         raise ValueError(f"No photos in {root} for: {', '.join(missing)}")
     return images, labels
-
-
-def pad_square(image, size=224):
-    """Pad to a square with the colour of the image border, without stretching the brick."""
-    h, w = image.shape[:2]
-    border = np.concatenate([image[0], image[-1], image[:, 0], image[:, -1]])
-    side = max(h, w)
-    out = np.empty((side, side, 3), np.uint8)
-    out[:] = np.median(border, axis=0)
-    y, x = (side - h) // 2, (side - w) // 2
-    out[y:y + h, x:x + w] = image
-    return cv2.resize(out, (size, size), interpolation=cv2.INTER_AREA if side > size else cv2.INTER_LINEAR)
 
 
 def load_photos(root):

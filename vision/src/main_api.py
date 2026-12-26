@@ -9,6 +9,7 @@ import cv2
 import os
 from pathlib import Path
 from camera import Camera
+from training_data import PART_ID
 import torchvision.transforms as transforms
 from typing import Dict, Any, List
 import shutil
@@ -227,6 +228,13 @@ def update_settings(settings: Dict[str, Any]):
         except (ValueError, TypeError):
             raise HTTPException(status_code=400, detail="epochs must be an integer between 1 and 100")
 
+    if "parts" in settings:
+        parts = settings["parts"]
+        if not isinstance(parts, list) or not all(isinstance(p, str) and PART_ID.match(p) for p in parts):
+            raise HTTPException(status_code=400, detail="parts must be a list of part numbers, such as [\"3001\", \"3040b\"]")
+        if len(set(parts)) < 2:
+            raise HTTPException(status_code=400, detail="Training needs at least 2 parts")
+
     if "batch_size" in settings:
         try:
             batch_size = int(settings["batch_size"])
@@ -273,14 +281,17 @@ def reset_settings():
     return {"message": "Settings reset to defaults", "settings": settings_manager.get_all()}
 
 @app.post("/train/start")
-def start_training(epochs: int = 10, batch_size: int = 32, dataset: str = "ldraw"):
+def start_training(epochs: int = 10, batch_size: int = 48, dataset: str = "ldview"):
     """
     Start training with specified dataset.
 
     Args:
         epochs: Number of training epochs
         batch_size: Training batch size
-        dataset: Dataset type - "ldraw" (Python software renderer), "ldview" (LDView realistic renders), or "rebrickable" (Rebrickable on-the-fly synthesis)
+        dataset: "ldview" (LDView renders plus real photos, recommended), "ldraw" (Python software renderer)
+            or "rebrickable" (Rebrickable pictures)
+
+    The parts to learn come from the "parts" setting. The live engine switches to the new model when training ends.
     """
     from train import DATASET_LDRAW, DATASET_REBRICKABLE, DATASET_LDVIEW
 
@@ -291,12 +302,14 @@ def start_training(epochs: int = 10, batch_size: int = 32, dataset: str = "ldraw
         "rebrickable": DATASET_REBRICKABLE
     }
 
-    dataset_type = dataset_map.get(dataset, DATASET_LDRAW)
+    if dataset not in dataset_map:
+        raise HTTPException(status_code=400, detail=f"Invalid dataset. Must be one of: {list(dataset_map)}")
 
     success, msg = training_manager.start_training(
         epochs=epochs,
         batch_size=batch_size,
-        dataset_type=dataset_type
+        dataset_type=dataset_map[dataset],
+        parts=get_settings_manager().get("parts")
     )
     if not success:
         raise HTTPException(status_code=400, detail=msg)
@@ -315,7 +328,7 @@ def get_status():
     parts_stats_list = []
     if state.parts_stats:
         for part_id, stats in state.parts_stats.items():
-            avg_loss = (sum(stats['loss_values']) / len(stats['loss_values'])) if stats['loss_values'] else 0.0
+            avg_loss = stats['loss_sum'] / stats['samples'] if stats['samples'] else 0.0
             parts_stats_list.append({
                 'part_id': part_id,
                 'views': stats['views'],
@@ -340,7 +353,8 @@ def get_status():
         "total_batches": state.total_batches,
         "parts_stats": parts_stats_list,
         "checkpoint_loaded": state.checkpoint_loaded,
-        "checkpoint_path": state.checkpoint_path
+        "checkpoint_path": state.checkpoint_path,
+        "result": state.result
     }
 
 # Inference endpoints

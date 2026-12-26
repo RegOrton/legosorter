@@ -64,7 +64,6 @@ def test_start_calibrate_classify_stop(sandbox, api, client):
     assert client.post("/inference/stop").status_code == 200
 
 
-@known_defect("the engine is created once and never reloads, so new training is ignored until a restart")
 def test_engine_uses_a_newly_trained_model(sandbox, client):
     client.get("/inference/status")  # the dashboard polls this, which creates the engine
     new = sandbox.load("model").LegoEmbeddingNet().state_dict()
@@ -77,7 +76,8 @@ def test_engine_uses_a_newly_trained_model(sandbox, client):
 
 
 @pytest.mark.parametrize("bad", [{"dataset": "x"}, {"camera_type": "x"}, {"epochs": 0}, {"batch_size": 65},
-                                 {"video_playback_speed": 0}])
+                                 {"video_playback_speed": 0}, {"parts": "3001"}, {"parts": ["3001"]},
+                                 {"parts": ["3001", "../x"]}])
 def test_bad_settings_are_rejected(client, bad):
     assert client.post("/settings", json=bad).status_code == 400
 
@@ -96,7 +96,6 @@ def test_belt_region_can_be_set_and_is_checked(sandbox, client):
         assert client.post(f"/inference/detector/params?belt_region={bad}").status_code == 400
 
 
-@known_defect("resetting settings leaves changed detector values in place")
 def test_reset_restores_detector_settings(client):
     before = client.get("/settings").json()["detector"]["diff_threshold"]
     client.post(f"/inference/detector/params?diff_threshold={before + 40}")
@@ -117,6 +116,15 @@ def test_frame_endpoint_returns_a_jpeg(api, client):
     api.camera.frame = np.full((48, 64, 3), 90, np.uint8)
     r = client.get("/video/frame")
     assert r.status_code == 200 and r.content[:2] == b"\xff\xd8"
+
+
+def test_training_uses_the_parts_from_settings(sandbox, client):
+    client.post("/settings", json={"parts": ["3001", "3003"]})
+    seen, manager = {}, sandbox.load("train").training_manager
+    manager.start_training = lambda **k: seen.update(k) or (True, "ok")
+    assert client.post("/train/start?epochs=2").status_code == 200
+    assert seen["parts"] == ["3001", "3003"] and seen["dataset_type"] == "ldview"
+    assert client.post("/train/start?dataset=nonsense").status_code == 400
 
 
 def test_training_reports_missing_data_through_the_api(sandbox, client):

@@ -1,161 +1,67 @@
 """
-Build reference embedding database for nearest-neighbor classification.
+Build the reference database: one averaged embedding per part.
 
-This script generates embeddings for each LEGO part and saves them as a reference database.
+Training does this by itself when it finishes. Run this script only to rebuild the
+database for an existing model, for example after adding photos.
 """
 
-import torch
-import numpy as np
-from pathlib import Path
-from model import LegoEmbeddingNet
-from ldview_renderer import LDViewRenderer
-from torchvision import transforms
-import cv2
+import json
 import logging
 import os
+from pathlib import Path
 
-logging.basicConfig(level=logging.INFO)
+import numpy as np
+
+from training_data import RenderSource, base_dir, embed
+
 logger = logging.getLogger(__name__)
 
+SAMPLES_PER_PART = 96
 
-def build_reference_database(
-    dat_dir: Path,
-    model_path: Path,
-    output_path: Path,
-    samples_per_part: int = 10,
-    use_calibration_bg: bool = True
-):
-    """
-    Build reference embedding database from .dat files.
 
-    Args:
-        dat_dir: Directory containing .dat files
-        model_path: Path to trained embedding model
-        output_path: Where to save the reference database
-        samples_per_part: Number of views to generate per part
-        use_calibration_bg: Use calibration background if available
-    """
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-    # Load trained embedding model
-    model = LegoEmbeddingNet(embedding_dim=128).to(device)
-    state_dict = torch.load(model_path, map_location=device)
-    model.load_state_dict(state_dict)
+def reference_embeddings(model, source, device, samples_per_part=SAMPLES_PER_PART, seed=2):
+    """Average embedding of `samples_per_part` fresh training images, for each part."""
+    was_training = model.training
     model.eval()
-    logger.info(f"Loaded model from {model_path}")
+    rng = np.random.default_rng(seed)
+    rows = [embed(model, [source.sample(p, rng) for _ in range(samples_per_part)], device).mean(axis=0)
+            for p in source.parts]
+    model.train(was_training)
+    return np.array(rows)
 
-    # Image preprocessing (same as inference)
-    transform = transforms.Compose([
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406],
-                           std=[0.229, 0.224, 0.225])
-    ])
 
-    # Get calibration background path if available
-    background_path = None
-    if use_calibration_bg:
-        base_path = Path("/app/output") if Path("/app/output").exists() else Path(__file__).parent.parent / "output"
-        calib_path = base_path / "calibration_bg.npy"
-        if calib_path.exists():
-            # Save as temp JPEG for renderer
-            bg_frame = np.load(str(calib_path))
-            temp_bg_path = base_path / "calibration_bg_temp.jpg"
-            cv2.imwrite(str(temp_bg_path), bg_frame.astype(np.uint8))
-            background_path = str(temp_bg_path)
-            logger.info(f"Using calibration background: {bg_frame.shape}")
+def save_reference_db(path, parts, embeddings, samples_per_part=SAMPLES_PER_PART):
+    """Write the database in one step, so a reader never sees half a file."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    unfinished = path.with_suffix(".part.npz")
+    np.savez(str(unfinished), part_ids=list(parts), embeddings=embeddings,
+             metadata=[{"num_views": samples_per_part} for _ in parts])
+    os.replace(unfinished, path)
 
-    # Initialize renderer
-    renderer = LDViewRenderer(
-        ldview_path="ldview",
-        ldraw_dir=os.environ.get('LDRAWDIR'),
-        output_size=(224, 224),
-        background_path=background_path
-    )
 
-    # Get all .dat files
-    dat_files = list(dat_dir.glob("*.dat"))
-    logger.info(f"Found {len(dat_files)} parts")
+def build_reference_database(parts, model_path, output_path, samples_per_part=SAMPLES_PER_PART):
+    """Build and save the database for an existing model. Returns {'part_ids', 'embeddings'}."""
+    import torch
+    from model import LegoEmbeddingNet
 
-    # Build reference database
-    reference_db = {
-        'part_ids': [],
-        'embeddings': [],
-        'metadata': []
-    }
-
-    for dat_file in dat_files:
-        part_id = dat_file.stem
-        logger.info(f"Processing {part_id}...")
-
-        part_embeddings = []
-
-        # Generate multiple views for each part
-        for i in range(samples_per_part):
-            try:
-                # Render with random viewpoint
-                img = renderer.generate_sample(str(dat_file), apply_augmentations=True)
-
-                # Convert BGR to RGB
-                img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-
-                # Resize to 224x224
-                img_resized = cv2.resize(img_rgb, (224, 224))
-
-                # Transform and get embedding
-                input_tensor = transform(img_resized).unsqueeze(0).to(device)
-
-                with torch.no_grad():
-                    embedding = model(input_tensor)
-                    embedding = embedding.cpu().numpy().flatten()
-
-                part_embeddings.append(embedding)
-
-            except Exception as e:
-                logger.warning(f"Failed to process {part_id} view {i}: {e}")
-                continue
-
-        if len(part_embeddings) > 0:
-            # Average embeddings for this part
-            avg_embedding = np.mean(part_embeddings, axis=0)
-
-            reference_db['part_ids'].append(part_id)
-            reference_db['embeddings'].append(avg_embedding)
-            reference_db['metadata'].append({
-                'num_views': len(part_embeddings),
-                'dat_file': str(dat_file)
-            })
-            logger.info(f"  Added {part_id} ({len(part_embeddings)} views)")
-
-    # Convert to numpy arrays
-    reference_db['embeddings'] = np.array(reference_db['embeddings'])
-
-    # Save database
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez(
-        str(output_path),
-        part_ids=reference_db['part_ids'],
-        embeddings=reference_db['embeddings'],
-        metadata=reference_db['metadata']
-    )
-
-    logger.info(f"Saved reference database to {output_path}")
-    logger.info(f"Database contains {len(reference_db['part_ids'])} parts")
-    logger.info(f"Embedding shape: {reference_db['embeddings'].shape}")
-
-    return reference_db
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = LegoEmbeddingNet(embedding_dim=128, pretrained=False).to(device)
+    model.load_state_dict(torch.load(model_path, map_location=device))
+    source = RenderSource(parts, progress=lambda n, total, part: logger.info(f"Rendered {part} ({n}/{total})"))
+    embeddings = reference_embeddings(model, source, device, samples_per_part)
+    save_reference_db(output_path, source.parts, embeddings, samples_per_part)
+    logger.info(f"Saved {len(source.parts)} parts to {output_path}")
+    return {"part_ids": source.parts, "embeddings": embeddings}
 
 
 if __name__ == "__main__":
-    # Paths
-    dat_dir = Path("/app/data/../input/dat_files") if Path("/app/data").exists() else Path(__file__).parent.parent / "input" / "dat_files"
-    model_path = Path("/app/output/models/lego_embedder_final.pth") if Path("/app/output").exists() else Path(__file__).parent.parent / "output" / "models" / "lego_embedder_final.pth"
-    output_path = Path("/app/output/reference_db.npz") if Path("/app/output").exists() else Path(__file__).parent.parent / "output" / "reference_db.npz"
-
-    # Build database
-    build_reference_database(
-        dat_dir=dat_dir,
-        model_path=model_path,
-        output_path=output_path,
-        samples_per_part=10,
-        use_calibration_bg=True
-    )
+    logging.basicConfig(level=logging.INFO)
+    models = base_dir("output") / "models"
+    info = models / "lego_embedder_final.json"
+    if info.exists():
+        trained_parts = json.loads(info.read_text())["parts"]
+    else:
+        from settings_manager import get_settings_manager
+        trained_parts = get_settings_manager().get("parts")
+    build_reference_database(trained_parts, models / "lego_embedder_final.pth", base_dir("output") / "reference_db.npz")

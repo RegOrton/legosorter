@@ -59,16 +59,18 @@ def color_rgb(code):
     return tuple(bytes.fromhex(COLORS[code][1]))
 
 
-def train_production(ctx, dataset="ldview", epochs=3, batch_size=8, samples=48, views=8, timeout=7200):
-    """Run the real Trainer in the sandbox and report what it did."""
+def train_production(ctx, dataset="ldview", epochs=10, batch_size=48, images_per_part=None, photos=None, timeout=7200):
+    """Run the app's own training in the sandbox. `photos`: folder of real crops, <part>/*.jpg."""
     sb = ctx.sandbox
+    if photos:
+        shutil.copytree(photos, sb.data / "real_photos" / "train", dirs_exist_ok=True)
     if dataset == "ldraw":
         sb.load("ldraw_renderer").generate_training_images(
-            ctx.library, sb.data / "ldraw_renders", [f"{p}.dat" for p in ctx.parts], [4, 1, 14, 15], views)
+            ctx.library, sb.data / "ldraw_renders", [f"{p}.dat" for p in ctx.parts], [4, 1, 14, 15], 30)
     train = sb.load("train")
     ok, message = train.training_manager.start_training(
-        epochs=epochs, batch_size=batch_size, dataset_type=dataset,
-        limit=samples if dataset == "ldview" else None)
+        epochs=epochs, batch_size=batch_size, dataset_type=dataset, parts=ctx.parts,
+        limit=images_per_part and images_per_part * len(ctx.parts))
     if not ok:
         raise RuntimeError(message)
     thread = train.training_manager.thread
@@ -76,11 +78,13 @@ def train_production(ctx, dataset="ldview", epochs=3, batch_size=8, samples=48, 
     if thread.is_alive():
         train.training_manager.stop_training()
         raise TimeoutError(f"Training was still running after {timeout}s")
-    errors = [m for m in train.state.logs if m.upper().startswith("ERROR")]
+    errors = [m for m in train.state.logs if m.startswith("ERROR")]
     if errors or not sb.checkpoint.exists():
         raise RuntimeError("Training failed: " + "; ".join(errors or train.state.logs[-3:]))
     losses = [h["loss"] for h in train.state.loss_history]
-    return {"dataset": dataset, "epochs": epochs, "loss_per_epoch": losses, "loss_drop": losses[0] - losses[-1]}
+    return {"dataset": dataset, "epochs": epochs, "loss_per_epoch": losses, "loss_drop": losses[0] - losses[-1],
+            "own_test": train.state.result,
+            "real_training_photos": sum(1 for _ in (sb.data / "real_photos" / "train").glob("*/*.jpg"))}
 
 
 def load_model(ctx, checkpoint=None):

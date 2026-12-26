@@ -12,10 +12,9 @@ python -m validation all            # is the model good enough?  (exit 0 pass, 1
 
 | Command | What it does |
 |---|---|
-| `validation all` | Trains with the production code, then checks the model and the live engine |
+| `validation all` | Trains with the app's own code, then checks the model and the live engine (about 10 minutes on 4 CPU cores) |
 | `validation training` | Checks the model alone. Add `--checkpoint` to test an existing one |
 | `validation inference --checkpoint M` | Checks the engine with model `M`. Add `--reference-db` to use its database |
-| `validation control` | Trains with the known training problems fixed, to show whether the checks can be passed. Uses LDView images alone (about 8 minutes on 4 CPU cores) |
 
 To test your live model on real parts:
 
@@ -65,9 +64,8 @@ With the API running, `curl -o 001.jpg localhost:8000/video/frame` saves a frame
 You can start before taking your own. Tomasz Boiński's [Images of LEGO bricks](https://mostwiedzy.pl/en/open-research-data/images-of-lego-bricks,621102628628263-0) (Gdańsk University of Technology, CC BY) has 77,638 photos of single bricks, sorted by part number.
 
 ```bash
-curl -L -o photos.zip "https://mostwiedzy.pl/en/open-research-data/images-of-lego-bricks,621102628628263-0/download"
-python -m validation.get_photos photos.zip data/real_photos      # 24 common parts, split into train and test
-python -m validation control --skip-engine --ldraw-dir data/ldraw --parts 3001,3003,3004 \
+python src/get_real_photos.py       # downloads 1.6 GB into data/, keeps the parts in your settings
+python -m validation training --ldraw-dir data/ldraw --parts 3001,3003,3004 \
     --train-photos data/real_photos/train --crops data/real_photos/test
 ```
 

@@ -1,10 +1,10 @@
 # Vision Module
 
-Computer vision module for the LEGO Sorter system. This module handles part identification using deep learning with metric learning (triplet loss).
+Computer vision module for the LEGO Sorter system. This module handles part identification by comparing learned 128-number embeddings.
 
 ## Features
 
-- **Metric Learning**: Siamese network architecture with triplet loss for part similarity
+- **Training**: MobileNetV3 learns from LDView renders and real photos; see "Training Recipe" in ../CLAUDE.md
 - **Multiple Training Data Sources**:
   - **2D Images**: Composite Rebrickable images onto backgrounds (basic, fast)
   - **3D Rendering**: Generate realistic training data from .dat files using LDView (recommended)
@@ -154,7 +154,7 @@ vision/
 │   ├── generate_ldview_training_data.py  # Generate training data with LDView
 │   ├── test_ldview_renderer.py      # Test LDView setup
 │   ├── synthesizer.py               # 2D image synthesizer (legacy)
-│   ├── dataset.py                   # PyTorch dataset for triplet learning
+│   ├── training_data.py             # Training images: renders and real photos
 │   ├── model.py                     # Siamese network architecture
 │   ├── train.py                     # Training loop
 │   ├── main_api.py                  # FastAPI server

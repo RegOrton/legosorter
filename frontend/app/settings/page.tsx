@@ -7,9 +7,10 @@ export default function SettingsPage() {
     const [activeSection, setActiveSection] = useState<Section>('training');
 
     // Training settings
-    const [dataset, setDataset] = useState<"ldraw" | "ldview" | "rebrickable">("ldraw");
+    const [dataset, setDataset] = useState<"ldraw" | "ldview" | "rebrickable">("ldview");
     const [epochs, setEpochs] = useState(10);
-    const [batchSize, setBatchSize] = useState(8);
+    const [batchSize, setBatchSize] = useState(48);
+    const [parts, setParts] = useState("");
 
     // Camera settings
     const [cameraType, setCameraType] = useState<"usb" | "csi" | "http" | "video_file">("usb");
@@ -44,6 +45,7 @@ export default function SettingsPage() {
             if (data.dataset) setDataset(data.dataset);
             if (data.epochs) setEpochs(data.epochs);
             if (data.batch_size) setBatchSize(data.batch_size);
+            if (data.parts) setParts(data.parts.join(", "));
             if (data.camera_type) setCameraType(data.camera_type);
             if (data.video_file !== undefined) setVideoFile(data.video_file);
             if (data.video_playback_speed) setPlaybackSpeed(data.video_playback_speed);
@@ -98,12 +100,18 @@ export default function SettingsPage() {
                     dataset,
                     epochs,
                     batch_size: batchSize,
+                    ...(parts.trim() && { parts: parts.split(/[\s,]+/).filter(Boolean) }),
                     camera_type: cameraType,
                     video_file: videoFile,
                     video_playback_speed: playbackSpeed
                 }),
                 signal: AbortSignal.timeout(3000)
             });
+
+            if (res.status === 400) {
+                setSaveMessage("Not saved: " + (await res.json()).detail);
+                return;
+            }
 
             if (!res.ok) {
                 setSaveMessage("Vision API is offline - settings will be saved when it comes online");
@@ -365,7 +373,7 @@ export default function SettingsPage() {
                                         />
                                         <div className="flex-1">
                                             <div className="text-sm font-medium text-zinc-200">LDraw Python</div>
-                                            <div className="text-xs text-zinc-500">Software renderer, multi-view</div>
+                                            <div className="text-xs text-zinc-500">Simple software renderer</div>
                                         </div>
                                     </label>
 
@@ -380,7 +388,7 @@ export default function SettingsPage() {
                                         />
                                         <div className="flex-1">
                                             <div className="text-sm font-medium text-zinc-200">LDView Renders</div>
-                                            <div className="text-xs text-zinc-500">Pre-generated realistic 3D</div>
+                                            <div className="text-xs text-zinc-500">Recommended. Renders of every side, plus real photos if installed</div>
                                         </div>
                                     </label>
 
@@ -395,7 +403,7 @@ export default function SettingsPage() {
                                         />
                                         <div className="flex-1">
                                             <div className="text-sm font-medium text-zinc-200">Rebrickable CGI</div>
-                                            <div className="text-xs text-zinc-500">On-the-fly synthesis</div>
+                                            <div className="text-xs text-zinc-500">Pictures from the Rebrickable catalogue</div>
                                         </div>
                                     </label>
                                 </div>
@@ -404,6 +412,16 @@ export default function SettingsPage() {
                             <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-6">
                                 <h3 className="text-sm font-medium text-zinc-400 mb-3">TRAINING PARAMETERS</h3>
                                 <div className="space-y-3">
+                                    <div>
+                                        <label htmlFor="parts" className="text-xs text-zinc-500 block mb-1">Parts to learn (LDraw part numbers, LDView only)</label>
+                                        <textarea
+                                            id="parts"
+                                            rows={3}
+                                            value={parts}
+                                            onChange={(e) => setParts(e.target.value)}
+                                            className="w-full bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-sm text-zinc-200 font-mono"
+                                        />
+                                    </div>
                                     <div>
                                         <label className="text-xs text-zinc-500 block mb-1">Epochs</label>
                                         <input
@@ -419,10 +437,10 @@ export default function SettingsPage() {
                                         <label className="text-xs text-zinc-500 block mb-1">Batch Size</label>
                                         <input
                                             type="number"
-                                            min="1"
+                                            min="32"
                                             max="64"
                                             value={batchSize}
-                                            onChange={(e) => setBatchSize(parseInt(e.target.value) || 8)}
+                                            onChange={(e) => setBatchSize(parseInt(e.target.value) || 48)}
                                             className="w-full bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-sm text-zinc-200"
                                         />
                                     </div>

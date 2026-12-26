@@ -1,4 +1,5 @@
 """Does the network, the training loop and the reference database behave?"""
+import json
 import threading
 import time
 
@@ -6,25 +7,23 @@ import cv2
 import numpy as np
 import pytest
 import torch
-from conftest import known_defect
-
-from validation.pipeline import train_production
 
 
-@pytest.fixture
-def renders(sandbox):
-    folder = sandbox.data / "ldraw_renders"
-    folder.mkdir(parents=True)
-    rng = np.random.default_rng(0)
-    for p in range(3):
-        for v in range(2):
-            cv2.imwrite(str(folder / f"p{p}_c1_v{v:02d}.jpg"), rng.integers(0, 255, (224, 224, 3), dtype=np.uint8))
-    return folder
+PARTS = 3
 
 
-def finish(train, timeout=200):
+def start(ctx, epochs=1, **kwargs):
+    train = ctx.sandbox.load("train")
+    ctx.sandbox.load("training_data").VIEWS_PER_PART = 14
+    kwargs = {"limit": 64, "batch_size": 32, "parts": ctx.parts[:PARTS], **kwargs}
+    assert train.training_manager.start_training(epochs=epochs, **kwargs)[0]
+    return train
+
+
+def finish(train, timeout=250):
     train.training_manager.thread.join(timeout)
     assert not train.training_manager.thread.is_alive()
+    return train.state
 
 
 def test_embeddings_are_unit_length_and_repeatable(sandbox):
@@ -43,90 +42,103 @@ def test_every_layer_learns(sandbox):
 
 
 @pytest.mark.slow
-def test_training_saves_a_changed_model(sandbox, renders):
-    train = sandbox.load("train")
-    train.training_manager.start_training(epochs=2, batch_size=6, dataset_type="ldraw")
+def test_training_run_from_start_to_live_engine(ctx):
+    sb = ctx.sandbox
+    engine = sb.load("inference").get_inference_engine()
+    untrained = engine.model
+    train = start(ctx, epochs=2)
     assert train.training_manager.start_training()[0] is False  # one run at a time
-    finish(train)
-    saved = {p.name for p in (sandbox.output / "models").iterdir()}
-    assert saved == {"lego_embedder_epoch_1.pth", "lego_embedder_epoch_2.pth", "lego_embedder_final.pth"}
-    one, two = (torch.load(sandbox.output / "models" / f"lego_embedder_epoch_{i}.pth") for i in (1, 2))
-    assert any(not torch.equal(one[k], two[k]) for k in one)
-    assert [h["epoch"] for h in train.state.loss_history] == [1, 2]
-    assert all(np.isfinite(h["loss"]) for h in train.state.loss_history)
-    assert train.state.is_running is False
-    # A second run continues from the saved model.
-    train.training_manager.start_training(epochs=1, batch_size=6, dataset_type="ldraw")
-    finish(train)
-    assert train.state.checkpoint_loaded is True
+    state = finish(train)
+    assert not [m for m in state.logs if m.startswith("ERROR")]
+    assert [h["epoch"] for h in state.loss_history] == [1, 2] and not state.is_running
+    assert all(np.isfinite(h["loss"]) for h in state.loss_history)
+    # Every image is credited to the part it shows, and all parts are seen equally often
+    samples = {p: v["samples"] for p, v in state.parts_stats.items()}
+    assert set(samples) == set(ctx.parts[:PARTS]) and sum(samples.values()) == 128
+    assert max(samples.values()) - min(samples.values()) <= 4
+    assert len(state.latest_images) == 6 and state.latest_images[0]["part"] in samples
+    # Model, database and description belong together
+    info = json.loads(sb.checkpoint.with_suffix(".json").read_text())
+    assert info["parts"] == ctx.parts[:PARTS] and "made-up" in info["tested_on"] and 0 <= info["accuracy"] <= 1
+    saved = np.load(sb.reference_db, allow_pickle=True)
+    assert saved["part_ids"].tolist() == ctx.parts[:PARTS] and saved["embeddings"].shape == (PARTS, 128)
+    # The running engine picks them up by itself
+    assert sb.load("inference").get_inference_engine() is engine and engine.model is not untrained
+    assert engine.reference_db["part_ids"] == ctx.parts[:PARTS]
+    # A second run continues, and keeps the old model as a backup
+    first = sb.checkpoint.read_bytes()
+    state = finish(start(ctx))
+    assert state.checkpoint_loaded and state.result["previous_accuracy"] is not None
+    assert (sb.output / "models" / "lego_embedder_previous.pth").read_bytes() == first != sb.checkpoint.read_bytes()
 
 
-def test_training_without_data_reports_an_error(sandbox):
-    train = sandbox.load("train")
-    train.training_manager.start_training(epochs=1, dataset_type="ldraw")
-    finish(train)
-    assert any("ERROR" in m for m in train.state.logs) and train.state.is_running is False
+def test_new_parts_can_be_added_to_a_trained_model(ctx):
+    sb = ctx.sandbox
+    old = np.eye(128)[:2]
+    np.savez(sb.reference_db, part_ids=ctx.parts[:2], embeddings=old, metadata=[{}, {}])
+    trainer = sb.load("train").Trainer
+    source = type("S", (), {"parts": ctx.parts[:3]})
+    centres = trainer._starting_centres(source, {"recipe": 2}, sb.reference_db, "cpu").detach().numpy()
+    assert np.allclose(centres[:2], old, atol=1e-6) and np.linalg.norm(centres[2]) == pytest.approx(1, abs=1e-5)
+
+
+def test_a_model_trained_the_old_way_is_replaced(ctx):
+    sb = ctx.sandbox
+    torch.save(sb.load("model").LegoEmbeddingNet().state_dict(), sb.checkpoint)
+    train = sb.load("train")
+    model = sb.load("model").LegoEmbeddingNet()
+    assert train.Trainer()._load_previous(model, sb.output / "models", "cpu") is None
+    assert not train.state.checkpoint_loaded
+
+
+@pytest.mark.parametrize("dataset,message", [("ldraw", "generate_ldraw_dataset"), ("rebrickable", "ingest_rebrickable")])
+def test_missing_data_is_explained(ctx, dataset, message):
+    state = finish(start(ctx, dataset_type=dataset))
+    assert any(m.startswith("ERROR") and message in m for m in state.logs) and not state.is_running
+    assert not ctx.sandbox.checkpoint.exists()
 
 
 @pytest.mark.slow
-def test_ldview_training_runs_end_to_end(ctx):
-    done = train_production(ctx, "ldview", epochs=1, batch_size=4, samples=4)
-    assert len(done["loss_per_epoch"]) == 1 and ctx.sandbox.checkpoint.exists()
-
-
-@pytest.mark.slow
-@known_defect("each training batch leaves a preview thread running until training ends")
-def test_training_does_not_pile_up_threads(sandbox, renders):
-    train = sandbox.load("train")
-    train.training_manager.start_training(epochs=2, batch_size=5, dataset_type="ldraw")
-    peak, start = 0, threading.active_count()
+def test_training_does_not_pile_up_threads(ctx):
+    before = threading.active_count()
+    train, peak = start(ctx, limit=128), 0
     while train.training_manager.thread.is_alive():
-        peak = max(peak, threading.active_count())
-        time.sleep(0.02)
-    assert peak - start <= 2
+        if train.state.batch_number:  # rendering uses a few threads of its own first
+            peak = max(peak, threading.active_count())
+        time.sleep(0.05)
+    assert 0 < peak - before <= 8
+    assert threading.active_count() <= before + 1
 
 
 @pytest.mark.slow
-@known_defect("stopping training early never saves lego_embedder_final.pth")
-def test_stopping_early_keeps_the_work(sandbox, renders):
-    train = sandbox.load("train")
-    train.training_manager.start_training(epochs=100, batch_size=6, dataset_type="ldraw")
-    deadline = time.time() + 120
-    while not train.state.loss_history and time.time() < deadline:
+def test_stopping_early_keeps_the_work(ctx):
+    train = start(ctx, epochs=100)
+    deadline = time.time() + 200
+    while not train.state.batch_number and time.time() < deadline:
         time.sleep(0.05)
-    train.training_manager.stop_training()
-    finish(train)
-    if not (sandbox.output / "models" / "lego_embedder_epoch_1.pth").exists():
-        pytest.fail("no epoch finished, so this test measured nothing", pytrace=False)
-    assert sandbox.checkpoint.exists()
+    assert train.training_manager.stop_training()[0]
+    state = finish(train)
+    assert state.epoch < 100 and ctx.sandbox.checkpoint.exists() and ctx.sandbox.reference_db.exists()
 
 
-@known_defect("per-part statistics ignore shuffling, so they credit the wrong part")
-def test_part_statistics_follow_the_shuffled_order(sandbox, renders):
-    ds_module, train = sandbox.load("ldraw_dataset"), sandbox.load("train")
-    torch.manual_seed(1)
-    loader = ds_module.get_ldraw_dataloader(renders, batch_size=1)
-    ds, actual = loader.dataset, []
-    original = type(ds).__getitem__
-    type(ds).__getitem__ = lambda self, i: actual.append(self.parts[i % len(self.parts)]) or original(self, i)
-    reported = [train.training_manager._get_anchor_part_id(loader, i) for i, _ in enumerate(loader)]
-    assert len(actual) == len(reported) == 30
-    assert reported == actual
+@pytest.mark.slow
+def test_real_photos_are_used_for_the_score(ctx):
+    for split in ("train", "test"):
+        for part in ctx.parts[:PARTS]:
+            folder = ctx.sandbox.data / "real_photos" / split / part
+            folder.mkdir(parents=True)
+            cv2.imwrite(str(folder / "0.jpg"), np.full((60, 40, 3), 90, np.uint8))
+    state = finish(start(ctx, limit=32))
+    assert state.result["tested_on"] == "3 real photos of 3 parts"
 
 
-@pytest.fixture
-def built(ctx):
-    model = ctx.sandbox.load("model").LegoEmbeddingNet()
-    torch.save(model.state_dict(), ctx.sandbox.checkpoint)
-    db = ctx.sandbox.load("build_reference_db").build_reference_database(
-        ctx.sandbox.dat_dir, ctx.sandbox.checkpoint, ctx.sandbox.reference_db, samples_per_part=2)
-    return ctx, db
-
-
-def test_reference_database_covers_every_part(built):
-    ctx, db = built
-    assert sorted(db["part_ids"]) == sorted(ctx.parts)
-    saved = np.load(ctx.sandbox.reference_db, allow_pickle=True)
+def test_reference_database_can_be_rebuilt_for_an_existing_model(ctx):
+    sb = ctx.sandbox
+    torch.save(sb.load("model").LegoEmbeddingNet().state_dict(), sb.checkpoint)
+    sb.load("training_data").VIEWS_PER_PART = 14
+    db = sb.load("build_reference_db").build_reference_database(ctx.parts, sb.checkpoint, sb.reference_db, 2)
+    saved = np.load(sb.reference_db, allow_pickle=True)
+    assert db["part_ids"] == saved["part_ids"].tolist() == ctx.parts
     assert saved["embeddings"].shape == (len(ctx.parts), 128) and np.isfinite(saved["embeddings"]).all()
 
 
@@ -140,8 +152,17 @@ def test_engine_loads_the_database_and_finds_exact_matches(sandbox):
         assert name == part and score == pytest.approx(1, abs=1e-5)
 
 
-@known_defect("the reference database only covers input/dat_files, not the parts the ldraw dataset trains on")
-def test_every_trained_part_can_be_recognised(ctx):
-    trained = {p.removesuffix(".dat") for p in ctx.sandbox.load("ldraw_parser").POPULAR_PARTS[:100]}
-    recognisable = {p.stem for p in (ctx.sandbox.original_src.parent / "input" / "dat_files").glob("*.dat")}
-    assert trained <= recognisable
+def test_a_damaged_model_file_does_not_replace_the_working_one(sandbox):
+    model = sandbox.load("model").LegoEmbeddingNet().state_dict()
+    torch.save(model, sandbox.checkpoint)
+    engine = sandbox.load("inference").InferenceEngine(sandbox.checkpoint, sandbox.reference_db)
+    working = engine.model
+    sandbox.checkpoint.write_bytes(b"not a model")
+    engine.reload_if_changed(sandbox.checkpoint, sandbox.reference_db)
+    assert engine.model is working
+
+
+def test_default_parts_are_valid(sandbox):
+    data = sandbox.load("training_data")
+    assert len(set(data.DEFAULT_PARTS)) == len(data.DEFAULT_PARTS) == 24
+    assert all(data.PART_ID.match(p) for p in data.DEFAULT_PARTS)

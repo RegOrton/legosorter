@@ -67,7 +67,7 @@ def test_report_files(tmp_path):
     assert "FAIL" in page and "&lt;b&gt;" in page
 
 
-@pytest.mark.parametrize("args", [["inference"], ["control", "--checkpoint", "x"], ["all", "--parts", "3001"],
+@pytest.mark.parametrize("args", [["inference"], ["all", "--train-photos", "/tmp"], ["all", "--parts", "3001"],
                                   ["all", "--photos", "/no/such/place"]])
 def test_command_line_rejects_bad_combinations(args):
     with pytest.raises(SystemExit) as e:
