@@ -1,0 +1,26 @@
+# Tests and validation in the same image as production (real LDView, real LDraw library).
+#   docker compose -f docker-compose.test.yml run --rm tests
+#   docker compose -f docker-compose.test.yml run --rm validate all --ldraw-dir /usr/share/ldraw/ldraw
+# Needs no .env file. Only output/validation and the model download cache are written.
+x-vision: &vision
+  build: .
+  volumes:
+    - .:/work:ro
+    - ./output/validation:/reports
+    - torch-cache:/root/.cache/torch
+  working_dir: /work
+  environment:
+    - PYTHONUNBUFFERED=1
+    - PYTHONDONTWRITEBYTECODE=1
+
+services:
+  tests:
+    <<: *vision
+    command: sh -c "pip3 install -q --break-system-packages -r requirements-test.txt && python3 -m pytest -p no:cacheprovider"
+  validate:
+    <<: *vision
+    entrypoint: ["python3", "-m", "validation", "--out", "/reports/latest"]
+    command: ["all"]
+
+volumes:
+  torch-cache:

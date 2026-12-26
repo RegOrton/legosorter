@@ -1,0 +1,15 @@
+{
+  "training": {
+    "loss_drop": {"min": 0.0, "source": "ours", "meaning": "Loss fell during training"},
+    "top1": {"min": 0.95, "source": "PRD 3.2", "meaning": "Right part on held-out images"},
+    "worst_part_recall": {"min": 0.8, "source": "ours", "meaning": "Right part, for the weakest part"},
+    "gain_over_untrained": {"min": 0.1, "source": "ours", "meaning": "Better than the same network untrained"}
+  },
+  "inference": {
+    "classified": {"min": 0.98, "source": "ours", "meaning": "Bricks that got an answer at all"},
+    "counted_once": {"min": 0.98, "source": "ours", "meaning": "Bricks recorded exactly once"},
+    "accuracy": {"min": 0.95, "source": "PRD 3.2", "meaning": "Bricks named correctly by the live engine"},
+    "unknown_accepted": {"max": 0.1, "source": "ours", "meaning": "Untrained parts accepted at the confidence threshold (PRD: 80%)"},
+    "latency_p95_ms": {"max": 500, "source": "PRD FR-VIS-04", "meaning": "Detect and classify, 95th percentile (ms, on this machine)"}
+  }
+}

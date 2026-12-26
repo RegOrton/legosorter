@@ -123,6 +123,17 @@ curl -X POST "http://localhost:8000/train/stop"
 
 **Or use the Frontend Dashboard**: Navigate to `http://localhost:3000/training` for live training visualization with triplet images and logs.
 
+### Testing and Validation
+
+Run from `vision/` after `pip install -r requirements-test.txt`:
+
+```bash
+python -m pytest                 # code correctness (-m "not slow" for a quick run)
+python -m validation all         # model and engine accuracy against pass marks
+```
+
+Bugs that exist today are marked `@known_defect` (strict xfail). When you fix one, delete its marker. See [vision/validation/README.md](vision/validation/README.md).
+
 ### Inference
 
 **Start real-time inference**:

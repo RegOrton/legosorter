@@ -1,0 +1,41 @@
+"""Real camera frames for validation.
+
+    <dir>/background.jpg          the empty belt
+    <dir>/<part id>/<name>.jpg    full, uncropped frames of one brick
+    <dir>/<part id>/<name>_a.jpg  optional pair: the same brick at two belt positions
+    <dir>/<part id>/<name>_b.jpg
+"""
+from pathlib import Path
+
+import cv2
+
+EXTENSIONS = {".jpg", ".jpeg", ".png"}
+
+
+def load_photos(root):
+    root = Path(root)
+    background = next((cv2.imread(str(p)) for p in sorted(root.glob("background.*"))), None)
+    if background is None:
+        raise ValueError(f"{root}/background.jpg (the empty belt) is missing")
+    shots = []
+    for folder in sorted(p for p in root.iterdir() if p.is_dir()):
+        for path in sorted(p for p in folder.iterdir() if p.suffix.lower() in EXTENSIONS):
+            frame = cv2.imread(str(path))
+            if frame is None:
+                raise ValueError(f"Cannot read {path}")
+            if frame.shape != background.shape:
+                raise ValueError(f"{path} is {frame.shape[1]}x{frame.shape[0]}; the background is not")
+            view = path.stem[-1] if path.stem[-2:] in ("_a", "_b") else None
+            shots.append({"part": folder.name, "frame": frame, "view": view,
+                          "name": path.stem[:-2] if view else path.stem, "path": str(path)})
+    if not shots:
+        raise ValueError(f"No photos found under {root}")
+    return background, shots
+
+
+def pairs(shots):
+    grouped = {}
+    for s in shots:
+        if s["view"]:
+            grouped.setdefault((s["part"], s["name"]), {})[s["view"]] = s["frame"]
+    return [(part, g["a"], g["b"]) for (part, _), g in grouped.items() if len(g) == 2]
