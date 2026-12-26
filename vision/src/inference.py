@@ -9,7 +9,7 @@ import torch.nn as nn
 import torchvision.transforms as transforms
 from model import LegoEmbeddingNet
 from background_diff_detector import BackgroundDiffDetector
-from brick_size import find_outline, size_scores
+from brick_size import FIELD_OF_VIEW, BeltCamera, find_outline, size_scores
 from brick_tracker import BrickTracker, crop_brick
 from settings_manager import get_settings_manager
 import cv2
@@ -141,8 +141,9 @@ class InferenceEngine:
         else:
             logger.info("No saved calibration found - calibration required")
 
-        # Width of belt the picture shows, in mm. Brick size is ignored until this has been calibrated
-        self.frame_width_mm = settings_manager.get("frame_width_mm")
+        # Converts sizes in the picture to mm. Brick size is ignored until this has been calibrated
+        self.belt_camera = BeltCamera(settings_manager.get("frame_width_mm"), settings_manager.get("camera_elevation"),
+                                      settings_manager.get("camera_field_of_view", FIELD_OF_VIEW))
 
         # Follows each brick so it is classified once, from two views where possible
         self.tracker = BrickTracker()
@@ -182,7 +183,8 @@ class InferenceEngine:
                 'part_ids': data['part_ids'].tolist(),
                 'embeddings': data['embeddings'],
                 'metadata': data['metadata'].tolist() if 'metadata' in data else [],
-                'sizes': data['sizes'] if 'sizes' in data else None
+                # Databases from before the camera could be tilted hold two numbers per outline, not three
+                'sizes': data['sizes'] if 'sizes' in data and data['sizes'].shape[-1] == 3 else None
             }
             logger.info(f"Loaded reference database with {len(self.reference_db['part_ids'])} parts")
             logger.info(f"Parts: {', '.join(self.reference_db['part_ids'][:10])}...")
@@ -190,11 +192,20 @@ class InferenceEngine:
             logger.error(f"Failed to load reference database: {e}")
             self.reference_db = None
 
-    def _size_mm(self, size_px, frame_width):
-        """Convert a measured size to mm, or None if there is no measurement or calibration."""
-        if size_px is None or not self.frame_width_mm:
+    def _size_mm(self, measurements, frame_shape):
+        """
+        Combine measurements of one brick, each ((long side, short side) in pixels, (x, y)).
+
+        Returns:
+            Tuple of (long side in mm, short side in mm, camera elevation or None), or None if there is
+            no measurement or calibration
+        """
+        if not measurements or not self.belt_camera.frame_width_mm:
             return None
-        return tuple(float(s) * self.frame_width_mm / frame_width for s in size_px)
+        sizes = [np.multiply(size, self.belt_camera.mm_per_pixel(x, y, frame_shape)) for size, (x, y) in measurements]
+        elevations = [self.belt_camera.elevation_at(x, y, frame_shape) for _, (x, y) in measurements]
+        long_side, short_side = np.median(sizes, axis=0)
+        return float(long_side), float(short_side), None if elevations[0] is None else float(np.median(elevations))
 
     def _find_nearest_neighbor(self, embedding, size_mm=None):
         """
@@ -202,7 +213,7 @@ class InferenceEngine:
 
         Args:
             embedding: Embedding of the brick
-            size_mm: Its measured (long side, short side). If given, parts that cannot look that size lose out
+            size_mm: Result of `_size_mm`. If given, parts that cannot look that size lose out
 
         Returns:
             Tuple of (part id, cosine similarity to that part)
@@ -224,7 +235,7 @@ class InferenceEngine:
         # Find best match
         scores = similarities * SCALE
         if size_mm is not None and self.reference_db.get('sizes') is not None:
-            scores = scores + size_scores(size_mm, self.reference_db['sizes'])
+            scores = scores + size_scores(size_mm[:2], self.reference_db['sizes'], size_mm[2])
         best_idx = np.argmax(scores)
         best_similarity = similarities[best_idx]
         best_part = self.reference_db['part_ids'][best_idx]
@@ -254,7 +265,7 @@ class InferenceEngine:
             self.state.calibration_status = "Calibration failed"
             return False, "Failed to calibrate background"
 
-    def calibrate_size(self, frames, length_mm, samples):
+    def calibrate_size(self, frames, length_mm, samples, elevation=None, field_of_view=FIELD_OF_VIEW):
         """
         Learn how much belt the picture shows, from a brick of known size.
 
@@ -264,6 +275,8 @@ class InferenceEngine:
             frames: A few pictures of it (BGR)
             length_mm: Its real long side
             samples: Outline sizes of the part, to check that this is the right brick
+            elevation: Camera angle above the belt in degrees (90 is straight down), if known
+            field_of_view: Angle the picture covers from left to right, in degrees
 
         Returns:
             Tuple of (success, message)
@@ -276,16 +289,21 @@ class InferenceEngine:
             if len(boxes) == 1:
                 outline = find_outline(frame, boxes[0])
                 if outline:
-                    found.append(outline[0])
+                    found.append((*outline[0], boxes[0]['center_x'], boxes[0]['center_y']))
         if len(found) < max(len(frames) // 2, 1):
             return False, "Could not measure the brick. Put exactly one near the centre, in a colour that stands out"
-        size = np.median(found, axis=0)
-        mm_per_pixel = length_mm / size[0]
-        if size_scores(size * mm_per_pixel, samples[None])[0] < np.log(1.0):
-            return False, "That does not have the shape of this part lying flat. Check the part and turn it sideways"
-        self.frame_width_mm = float(mm_per_pixel * frames[0].shape[1])
-        logger.info(f"Size calibrated: the picture shows {self.frame_width_mm:.0f} mm of belt")
-        return True, f"The picture shows {self.frame_width_mm:.0f} mm of belt"
+        long_side, short_side, x, y = np.median(found, axis=0)
+        shape = frames[0].shape
+        mm_per_pixel = length_mm / long_side
+        camera = BeltCamera(1.0, elevation, field_of_view)
+        seen = (length_mm, short_side * mm_per_pixel)
+        if size_scores(seen, samples[None], camera.elevation_at(x, y, shape))[0] < np.log(1.0):
+            return False, ("That does not look like this part lying flat. Check the part number and the camera angle, "
+                           "and turn the brick so that its long side runs left to right")
+        camera.frame_width_mm = float(mm_per_pixel / camera.mm_per_pixel(x, y, shape))
+        self.belt_camera = camera
+        logger.info(f"Size calibrated: {camera.frame_width_mm:.0f} mm across, elevation {elevation}")
+        return True, f"The picture shows {camera.frame_width_mm:.0f} mm of belt across its middle"
 
     def recalibrate_background(self):
         """Reset calibration."""
@@ -375,7 +393,7 @@ class InferenceEngine:
             image: Crop of the brick (BGR)
             more_views: Further crops of the same brick, seen from other angles
             track_id: The tracker's number for this brick
-            size_mm: Measured (long side, short side) of the brick, if known
+            size_mm: Result of `_size_mm`, if the brick could be measured
         """
         try:
             # Averaging the unit-length embeddings averages each part's similarity over the views
@@ -393,7 +411,7 @@ class InferenceEngine:
                     'probabilities': [],  # Not applicable for nearest-neighbor
                     'views': 1 + len(more_views),
                     'track_id': track_id,
-                    'size_mm': [round(s, 1) for s in size_mm] if size_mm else None,
+                    'size_mm': [round(s, 1) for s in size_mm[:2]] if size_mm else None,
                     'timestamp': time.time()
                 }
             else:
@@ -405,7 +423,7 @@ class InferenceEngine:
                     'probabilities': [],
                     'views': 1 + len(more_views),
                     'track_id': track_id,
-                    'size_mm': [round(s, 1) for s in size_mm] if size_mm else None,
+                    'size_mm': [round(s, 1) for s in size_mm[:2]] if size_mm else None,
                     'timestamp': time.time()
                 }
 
@@ -433,7 +451,7 @@ class InferenceEngine:
         cx, cy = frame.shape[1] / 2, frame.shape[0] / 2
         box = min(bounding_boxes, key=lambda b: (b['center_x'] - cx) ** 2 + (b['center_y'] - cy) ** 2)
         outline = find_outline(frame, box)
-        size_mm = self._size_mm(outline[0], frame.shape[1]) if outline else None
+        size_mm = self._size_mm([(outline[0], (box['center_x'], box['center_y']))], frame.shape) if outline else None
         return self._run_classifier(crop_brick(frame, outline[1] if outline else box), track_id=box.get('track_id'), size_mm=size_mm)
 
     def _process_frame(self, frame):
@@ -458,7 +476,7 @@ class InferenceEngine:
                 for track in ready:
                     min_separation = self.tracker.view_separation * frame.shape[1]
                     first, *others = track.views(min_separation)
-                    self._run_classifier(first, others, track.id, self._size_mm(track.size(), frame.shape[1]))
+                    self._run_classifier(first, others, track.id, self._size_mm(track.sizes, frame.shape))
 
                 visible = [t for t in self.tracker.tracks if t.hits >= self.tracker.min_hits]
                 if any(not t.classified for t in visible):

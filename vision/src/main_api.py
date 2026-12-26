@@ -522,7 +522,7 @@ def calibrate_background():
     }
 
 @app.post("/inference/size/calibrate")
-def calibrate_size(part: str = "3001"):
+def calibrate_size(part: str = "3001", elevation: float = None, field_of_view: float = 60):
     """
     Calibrate brick size with one known brick, so look-alike parts can be told apart by size.
 
@@ -530,11 +530,18 @@ def calibrate_size(part: str = "3001"):
 
     Args:
         part: Part number of that brick (default: 3001, the 2x4 brick)
+        elevation: Camera angle above the belt in degrees: 90 is straight down, 55 to 65 works best.
+            Leave out if not known; needed for a tilted camera
+        field_of_view: Angle the picture covers from left to right (default: 60 degrees, typical of webcams)
     """
     import brick_size
     from inference import get_inference_engine
     from training_data import find_part_files, ldraw_dir
 
+    if elevation is not None and not 20 <= elevation <= 90:
+        raise HTTPException(status_code=400, detail="elevation must be between 20 and 90 degrees")
+    if not 20 <= field_of_view <= 120:
+        raise HTTPException(status_code=400, detail="field_of_view must be between 20 and 120 degrees")
     try:
         points, centre = brick_size.load_shape(find_part_files([part])[part], ldraw_dir())
     except ValueError as e:
@@ -548,18 +555,20 @@ def calibrate_size(part: str = "3001"):
 
     engine = get_inference_engine()
     success, message = engine.calibrate_size(
-        frames, brick_size.flat_length(points, centre), brick_size.outline_sizes(points, centre))
+        frames, brick_size.flat_length(points, centre), brick_size.outline_sizes(points, centre),
+        elevation, field_of_view)
     if not success:
         raise HTTPException(status_code=400, detail=message)
-    get_settings_manager().set("frame_width_mm", engine.frame_width_mm)
-    return {"message": message, "frame_width_mm": engine.frame_width_mm}
+    get_settings_manager().update({"frame_width_mm": engine.belt_camera.frame_width_mm, "camera_elevation": elevation,
+                                   "camera_field_of_view": field_of_view})
+    return {"message": message, "frame_width_mm": engine.belt_camera.frame_width_mm, "camera_elevation": elevation}
 
 @app.delete("/inference/size/calibrate")
 def forget_size():
     """Stop using brick size."""
     from inference import get_inference_engine
 
-    get_inference_engine().frame_width_mm = None
+    get_inference_engine().belt_camera.frame_width_mm = None
     get_settings_manager().set("frame_width_mm", None)
     return {"message": "Brick size is no longer used", "frame_width_mm": None}
 
@@ -592,7 +601,8 @@ def get_calibration_status():
     return {
         "is_calibrated": engine.state.is_calibrated,
         "calibration_status": engine.state.calibration_status,
-        "frame_width_mm": engine.frame_width_mm,
+        "frame_width_mm": engine.belt_camera.frame_width_mm,
+        "camera_elevation": engine.belt_camera.elevation,
         "detector_info": calibration_info
     }
 

@@ -200,18 +200,21 @@ Tell the detector which part of the picture is the belt, so that nothing beside 
 curl -X POST "http://localhost:8000/inference/detector/params?belt_region=0,0.06,1,0.93"
 ```
 
-#### Brick Size
+#### Camera Angle and Brick Size
+
+**Tilt the camera to 55-65 degrees above the belt** (90 is straight down). From straight above, a 2x4 brick and a 2x4 plate look the same; tilted, their height shows. In a simulation of 24 parts lying in every way they can land, the right part was found 68% of the time at 85 degrees and 88% at 55. Point the camera across the belt, so that bricks travel left to right in the picture. Then calibrate, giving the angle. The model does not need training again: drawing the training images from the camera's own angle was tried and did not help.
 
 Tells apart parts that look alike but differ in size, such as 2x3 and 2x4 bricks (`brick_size.py`). It is off until calibrated. Calibrate the background, lay one brick flat in the centre with its long side running left to right, then use Settings > Detector > Calibrate Size, or:
 ```bash
-curl -X POST "http://localhost:8000/inference/size/calibrate?part=3001"
+curl -X POST "http://localhost:8000/inference/size/calibrate?part=3001&elevation=57"
 ```
 
-- The result is the `frame_width_mm` setting: how much belt the picture shows. Repeat this when the camera moves.
+- The result is the settings `frame_width_mm` (how much belt the middle of the picture shows) and `camera_elevation`. Repeat this when the camera moves.
+- With the angle known, sizes are corrected for perspective: on a tilted camera, bricks near the top of the picture are further away. This assumes a 60 degree wide picture; add `&field_of_view=` for a different lens.
 - The size is measured from sharp edges, so shadows do not count, and is the median over all frames in which the brick is fully visible.
 - The reference database holds the sizes at which each part can be seen, worked out from its LDraw shape and the ways it can lie.
 - Size and looks are combined as probabilities. Size alone never rules a part out.
-- It cannot separate parts with the same outline. From straight above, a 2x4 brick looks like a 2x4 plate. A camera at about 45 degrees also sees the height.
+- It cannot separate parts with the same outline. A 2x4 tile upside down looks like a 2x4 plate from any angle.
 
 **Switch modes**:
 ```bash

@@ -24,7 +24,9 @@ DEFAULT_SETTINGS = {
     "batch_size": 48,
     "parts": list(DEFAULT_PARTS),  # part numbers to learn
     "camera_type": "usb",
-    "frame_width_mm": None,  # belt width the picture shows; None ignores brick size
+    "frame_width_mm": None,  # belt width across the middle of the picture; None ignores brick size
+    "camera_elevation": None,  # camera angle above the belt in degrees, 90 is straight down; None if not known
+    "camera_field_of_view": 60,  # degrees the picture covers from left to right
     "video_file": None,
     "video_playback_speed": 1.0,
     # Detector parameters

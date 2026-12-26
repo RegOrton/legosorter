@@ -17,8 +17,10 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 MM_PER_LDU = 0.4
-SAMPLES = 200  # outlines per part
-CAMERA_ELEVATION = (45, 90)  # degrees above the belt; 90 looks straight down
+SAMPLES = 600  # outlines per part
+CAMERA_ELEVATION = (30, 90)  # degrees above the belt; 90 looks straight down
+ELEVATION_TOLERANCE = 5  # degrees
+FIELD_OF_VIEW = 60  # degrees across the picture, typical of webcams
 TOLERANCE = 0.1  # typical relative error of a measured side
 OUTLIER_SHARE = 0.02  # chance that a measurement is simply wrong, so size never has the last word
 
@@ -76,21 +78,36 @@ def resting_directions(points, centre, count=3000):
     return directions[[m[0] for m in merged]], share / share.sum()
 
 
-def outline_sizes(points, centre, samples=SAMPLES, seed=0):
-    """Sizes in mm at which a camera above the belt can see the part. Shape (samples, 2)."""
+def viewpoints(points, centre, count, seed=0):
+    """
+    Random ways a camera above the belt can see a part lying on it.
+
+    Yields:
+        Tuples of (right, up, elevation in degrees). The first two are the axes of the picture,
+        as directions in the part's own coordinates
+    """
     rng = np.random.default_rng(seed)
     downs, share = resting_directions(points, centre)
-    sizes = np.empty((samples, 2), np.float32)
-    for n, pose in enumerate(rng.choice(len(downs), samples, p=share)):
-        up = -downs[pose]
-        side = np.cross(up, [1.0, 0, 0] if abs(up[0]) < 0.9 else [0, 1.0, 0])
+    for pose in rng.choice(len(downs), count, p=share):
+        vertical = -downs[pose]
+        side = np.cross(vertical, [1.0, 0, 0] if abs(vertical[0]) < 0.9 else [0, 1.0, 0])
         side /= np.linalg.norm(side)
-        turn, elevation = rng.uniform(0, 2 * np.pi), np.radians(rng.uniform(*CAMERA_ELEVATION))
-        right = np.cos(turn) * side + np.sin(turn) * np.cross(up, side)
-        # Image axes of a camera at this elevation: `right`, and the one across it
-        across = np.sin(elevation) * np.cross(up, right) + np.cos(elevation) * up
-        sizes[n] = rectangle(np.stack([points @ right, points @ across], axis=1))
-    return sizes
+        turn, elevation = rng.uniform(0, 2 * np.pi), rng.uniform(*CAMERA_ELEVATION)
+        right = np.cos(turn) * side + np.sin(turn) * np.cross(vertical, side)
+        away = np.cross(vertical, right)
+        sin, cos = np.sin(np.radians(elevation)), np.cos(np.radians(elevation))
+        yield right, sin * away + cos * vertical, elevation
+
+
+def outline_sizes(points, centre, samples=SAMPLES, seed=0):
+    """
+    Sizes in mm at which a camera above the belt can see the part.
+
+    Returns:
+        Array of shape (samples, 3): long side, short side, camera elevation in degrees
+    """
+    return np.array([(*rectangle(np.stack([points @ right, points @ up], axis=1)), elevation)
+                     for right, up, elevation in viewpoints(points, centre, samples, seed)], np.float32)
 
 
 def flat_length(points, centre):
@@ -142,19 +159,59 @@ def find_outline(frame, box):
     return (long_side, short_side), {"x": max(x, 0) + bx, "y": max(y, 0) + by, "width": bw, "height": bh}
 
 
+class BeltCamera:
+    """Turns sizes in the picture into sizes on the belt, for a camera that may be tilted."""
+
+    def __init__(self, frame_width_mm=None, elevation=None, field_of_view=FIELD_OF_VIEW):
+        """
+        Args:
+            frame_width_mm: Width of belt shown at the middle of the picture. None: not calibrated
+            elevation: Camera angle above the belt in degrees, 90 for straight down. None: not known
+            field_of_view: Angle the picture covers from left to right, in degrees
+        """
+        self.frame_width_mm = frame_width_mm
+        self.elevation = elevation
+        self.field_of_view = field_of_view
+
+    def _look(self, x, y, frame_shape):
+        """How steeply the camera looks at a point, and how far off it is compared with the middle."""
+        height, width = frame_shape[:2]
+        focal = width / 2 / np.tan(np.radians(self.field_of_view / 2))
+        u, v = (x - width / 2) / focal, (y - height / 2) / focal
+        sin, cos = np.sin(np.radians(self.elevation)), np.cos(np.radians(self.elevation))
+        steepness = max(sin + v * cos, 0.1)
+        elevation = np.degrees(np.arcsin(min(steepness / np.sqrt(1 + u * u + v * v), 1)))
+        return float(elevation), sin / steepness
+
+    def mm_per_pixel(self, x, y, frame_shape):
+        """Scale at a point of the picture. On a tilted camera, things near the top are further off."""
+        distance = 1.0 if self.elevation is None else self._look(x, y, frame_shape)[1]
+        return self.frame_width_mm / frame_shape[1] * distance
+
+    def elevation_at(self, x, y, frame_shape):
+        """Angle in degrees at which the camera sees this point, or None if its tilt is not known."""
+        return None if self.elevation is None else self._look(x, y, frame_shape)[0]
+
+
 # --- 3. How well a size fits each part --------------------------------------------------------------
 
-def size_scores(size_mm, samples):
+def size_scores(size_mm, samples, elevation=None):
     """
     Log-likelihood of a measured size for each part.
 
     Args:
         size_mm: Measured (long side, short side)
-        samples: Outline sizes per part, shape (parts, samples, 2). A part with NaN has no known size
+        samples: Results of `outline_sizes` per part, shape (parts, samples, 3). A part with NaN has no known size
+        elevation: Angle in degrees at which the camera saw the brick, if known
     """
     unknown = np.isnan(samples).any(axis=(1, 2))
     samples = np.where(unknown[:, None, None], 1.0, samples)
-    distance = (np.log(np.asarray(size_mm, float)) - np.log(samples)) / TOLERANCE
-    fit = np.exp(-0.5 * (distance ** 2).sum(axis=2)).mean(axis=1) / (2 * np.pi * TOLERANCE ** 2)
+    distance = (np.log(np.asarray(size_mm, float)) - np.log(samples[..., :2])) / TOLERANCE
+    weight = np.ones(samples.shape[:2])
+    if elevation is not None:
+        low, high = CAMERA_ELEVATION
+        weight = np.exp(-0.5 * ((samples[..., 2] - np.clip(elevation, low, high)) / ELEVATION_TOLERANCE) ** 2) + 1e-9
+    near = np.exp(-0.5 * (distance ** 2).sum(axis=2))
+    fit = (near * weight).sum(axis=1) / weight.sum(axis=1) / (2 * np.pi * TOLERANCE ** 2)
     anything = 0.15  # density of sizes spread evenly over all bricks, about 5 to 70 mm per side
     return np.where(unknown, np.log(anything), np.log((1 - OUTLIER_SHARE) * fit + OUTLIER_SHARE * anything))

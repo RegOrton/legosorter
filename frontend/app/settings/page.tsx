@@ -13,6 +13,7 @@ export default function SettingsPage() {
     const [parts, setParts] = useState("");
     const [frameWidthMm, setFrameWidthMm] = useState<number | null>(null);
     const [sizePart, setSizePart] = useState("3001");
+    const [cameraAngle, setCameraAngle] = useState("");
 
     // Camera settings
     const [cameraType, setCameraType] = useState<"usb" | "csi" | "http" | "video_file">("usb");
@@ -65,6 +66,7 @@ export default function SettingsPage() {
             const data = await res.json();
 
             setFrameWidthMm(data.frame_width_mm ?? null);
+            if (data.camera_elevation) setCameraAngle(String(data.camera_elevation));
             if (data.detector_info?.params) {
                 const params = data.detector_info.params;
                 setMinAreaPercent((params.min_area_percent || 0.001) * 100);
@@ -158,7 +160,8 @@ export default function SettingsPage() {
     const calibrateSize = async (method: 'POST' | 'DELETE') => {
         setSaveMessage(null);
         try {
-            const res = await fetch(`${API_URL}/inference/size/calibrate?part=${encodeURIComponent(sizePart)}`, {
+            const angle = cameraAngle.trim() && `&elevation=${encodeURIComponent(cameraAngle.trim())}`;
+            const res = await fetch(`${API_URL}/inference/size/calibrate?part=${encodeURIComponent(sizePart)}${angle}`, {
                 method,
                 signal: AbortSignal.timeout(15000)
             });
@@ -167,7 +170,7 @@ export default function SettingsPage() {
                 setFrameWidthMm(data.frame_width_mm);
                 setSaveMessage(data.message);
             } else {
-                setSaveMessage("Size not calibrated: " + data.detail);
+                setSaveMessage("Size not calibrated: " + (typeof data.detail === 'string' ? data.detail : 'the camera angle must be a number'));
             }
         } catch (e) {
             setSaveMessage("Vision API is offline");
@@ -680,21 +683,35 @@ export default function SettingsPage() {
                             </div>
 
                             <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-6">
-                                <h3 className="text-sm font-medium text-zinc-400 mb-3">BRICK SIZE</h3>
+                                <h3 className="text-sm font-medium text-zinc-400 mb-3">CAMERA ANGLE AND BRICK SIZE</h3>
                                 <p className="text-sm text-zinc-500 mb-4">
-                                    Lets the sorter tell apart parts that differ in size. Calibrate the background first. Then lay
-                                    one brick flat in the centre, long side running left to right. Repeat if the camera moves.
+                                    Lets the sorter tell apart parts that differ in size. Tilt the camera to 55-65° above the belt, so
+                                    that it also sees how tall bricks are. Calibrate the background, then lay one brick flat in the
+                                    centre, long side running left to right. Repeat if the camera moves.
                                 </p>
                                 <p className="text-sm text-zinc-300 mb-4">
                                     {frameWidthMm ? `On: the picture shows ${frameWidthMm.toFixed(0)} mm of belt` : 'Off: not calibrated yet'}
                                 </p>
-                                <div className="flex gap-3 items-end">
+                                <div className="flex flex-wrap gap-3 items-end">
                                     <div>
                                         <label htmlFor="size-part" className="text-xs text-zinc-500 block mb-1">Part number of that brick</label>
                                         <input
                                             id="size-part"
                                             value={sizePart}
                                             onChange={(e) => setSizePart(e.target.value.trim())}
+                                            className="w-40 bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-sm text-zinc-200 font-mono"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="camera-angle" className="text-xs text-zinc-500 block mb-1">Camera angle (90° = straight down)</label>
+                                        <input
+                                            id="camera-angle"
+                                            type="number"
+                                            min="20"
+                                            max="90"
+                                            placeholder="not known"
+                                            value={cameraAngle}
+                                            onChange={(e) => setCameraAngle(e.target.value)}
                                             className="w-40 bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-sm text-zinc-200 font-mono"
                                         />
                                     </div>

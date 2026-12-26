@@ -32,8 +32,8 @@ def reference_embeddings(model, source, device, samples_per_part=SAMPLES_PER_PAR
 
 
 def part_sizes(parts):
-    """How large each part can look, in mm: shape (parts, samples, 2). NaN for parts without an LDraw file."""
-    sizes = np.full((len(parts), brick_size.SAMPLES, 2), np.nan, np.float32)
+    """How large each part can look, in mm: shape (parts, samples, 3). NaN for parts without an LDraw file."""
+    sizes = np.full((len(parts), brick_size.SAMPLES, 3), np.nan, np.float32)
     for i, part in enumerate(parts):
         try:
             sizes[i] = brick_size.outline_sizes(*brick_size.load_shape(find_part_files([part])[part], ldraw_dir()))

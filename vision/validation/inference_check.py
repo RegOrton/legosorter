@@ -157,7 +157,7 @@ def check_inference(ctx, checkpoint, reference_db, bricks=40, threshold=0.8, bel
     else:
         belt = Belt(gray=belt_gray, seed=seed)
         engine = make_engine(ctx, checkpoint, reference_db, belt.frame())
-        engine.frame_width_mm = FRAME_WIDTH_MM
+        engine.belt_camera.frame_width_mm = FRAME_WIDTH_MM
         looks, without_size = record_looks(engine), []
         in_db = set(engine.reference_db["part_ids"])
         lineup = [ctx.parts[i % len(ctx.parts)] for i in range(bricks)]

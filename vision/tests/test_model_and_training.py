@@ -62,7 +62,7 @@ def test_training_run_from_start_to_live_engine(ctx):
     assert info["parts"] == ctx.parts[:PARTS] and "made-up" in info["tested_on"] and 0 <= info["accuracy"] <= 1
     saved = np.load(sb.reference_db, allow_pickle=True)
     assert saved["part_ids"].tolist() == ctx.parts[:PARTS] and saved["embeddings"].shape == (PARTS, 128)
-    assert saved["sizes"].shape == (PARTS, 200, 2) and np.isfinite(saved["sizes"]).all()
+    assert saved["sizes"].shape == (PARTS, 600, 3) and np.isfinite(saved["sizes"]).all()
     # The running engine picks them up by itself
     assert sb.load("inference").get_inference_engine() is engine and engine.model is not untrained
     assert engine.reference_db["part_ids"] == ctx.parts[:PARTS]

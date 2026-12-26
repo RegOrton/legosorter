@@ -42,7 +42,7 @@ class Track:
         self.classified = False
         self.first_view = None  # (center, crop)
         self.last_view = None
-        self.sizes = []  # (long side, short side) in pixels, one per frame
+        self.sizes = []  # ((long side, short side) in pixels, (x, y) where it was), one per frame
         self.cut_off_view = None  # only used if the brick is never fully visible
 
     def predicted(self):
@@ -53,10 +53,6 @@ class Track:
         if self.first_view is None:
             return 0.0
         return float(np.linalg.norm(self.last_view[0] - self.first_view[0]))
-
-    def size(self):
-        """Typical (long side, short side) in pixels, or None if it was never fully visible and clear."""
-        return tuple(np.median(self.sizes, axis=0)) if self.sizes else None
 
     def views(self, min_separation):
         """The best pictures of this brick: two if they were taken far enough apart, else one."""
@@ -194,7 +190,7 @@ class BrickTracker:
             track.first_view = view
         track.last_view = view
         if outline:
-            track.sizes.append(outline[0])
+            track.sizes.append((outline[0], (box['center_x'], box['center_y'])))
 
     def _ready(self, track, gone, width):
         if track.hits < self.min_hits:
