@@ -296,7 +296,7 @@ def test_the_api(ctx, sandbox):
 
 def test_the_runner_up_is_kept_and_corrections_are_learned_from(module, stock, ctx, sandbox):
     sorter = module.Sorter(stock, 0.8)
-    sorter.add({"class_name": "3010", "confidence": 0.6, "alternatives": ["3001", "3009"]}, b"")
+    sorter.add({"class_name": "3010", "confidence": 0.6, "alternatives": ["3001", "3009"]}, b"jpeg")
     [item] = stock.items()
     assert item["alternatives"] == ["3001", "3009"] and item["unsure"] and stock.part_weights() == {}
     for _ in range(9):
@@ -308,6 +308,9 @@ def test_the_runner_up_is_kept_and_corrections_are_learned_from(module, stock, c
     for _ in range(50):
         stock.correct(stock.add("3001")["item"], "3001")
     assert stock.part_weights()["3001"] == pytest.approx(np.log(5))
+    assert stock.checked_count() == 0  # none of them has a picture to learn from
+    stock.correct(item["id"], "3001")
+    assert stock.checked_count() == 1
 
 
 def test_a_correction_reaches_the_engine_at_once(sandbox):

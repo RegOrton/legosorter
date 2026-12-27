@@ -140,8 +140,6 @@ class Trainer:
         if belt_photos:
             state.log(f"Using {belt_photos} photos from your belt of {len(source.belt_photos)} parts" +
                       (f", {source.checked} of them checked on the Inventory page" if source.checked else ""))
-            if len(source.belt_photos) < len(source.parts):
-                state.log("WARNING: some parts have no belt photos. The model may favour the parts that do")
         if not photos and not belt_photos:
             state.log("No real photos found. Drawings alone are weaker on a real camera: see get_real_photos.py")
         return source

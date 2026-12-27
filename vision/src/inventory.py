@@ -338,6 +338,11 @@ class Inventory:
                           UNKNOWN)
         return {r["part_id"]: math.log(min(1 + r["count"] / 5, 5)) for r in rows}
 
+    def checked_count(self):
+        """How many bricks with a picture were confirmed or corrected by a person. Training learns from them."""
+        return self._rows("SELECT COUNT(*) AS n FROM items WHERE checked AND part_id != ? AND image IS NOT NULL",
+                          UNKNOWN)[0]["n"]
+
     def back_up(self, path=None):
         """Copy the records to another file, by default next to the original."""
         path = Path(path or self.path.with_name(self.path.stem + "_backup.db"))

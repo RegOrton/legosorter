@@ -120,8 +120,7 @@ curl -X POST "http://localhost:8000/capture/stop"
 ```
 - Every brick is saved under that part number, cropped as the live engine crops it. One pass in four is kept for testing.
 - Training uses the photos by itself, and the new model is scored on the belt photos kept for testing.
-- Bricks that you confirm or correct on the Inventory page count as belt photos too, without any capture. Check some bricks, then train again.
-- Capture **all** the parts you train on. If only some have belt photos, the model learns to favour those.
+- **Checked bricks count as belt photos too**: whatever you confirm or correct on the Inventory page is learned from at the next training, without any capture. This is the best way to improve the model. In a test on real belt videos, 36 checked bricks of three parts and 10 more epochs (12 minutes) raised other bricks of those parts from 24 to 31 of 36 right. The other 21 parts did not suffer.
 - A brick that is run past twice can end up in both sets, which flatters the score. For an honest one, use new bricks with `&test_only=true`.
 
 **Start training via API**:

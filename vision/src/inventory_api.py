@@ -73,6 +73,7 @@ def sorting_status():
         "added": sorter.added if sorter else 0,
         "box_changes": sorter.box_changes[-3:] if sorter else [],
         "current_box": inventory.current_box(),
+        "checked": inventory.checked_count(),
         "recent": inventory.items(limit=8),
         "error": _engine().state.error
     }

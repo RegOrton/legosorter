@@ -10,6 +10,7 @@ type Plan = { boxes: { box: number; items: Item[] }[]; missing: Record<string, n
 type Sorting = {
     active: boolean;
     added: number;
+    checked: number;
     box_changes: { full: number; next: number }[];
     current_box: Box | null;
     recent: Item[];
@@ -209,6 +210,10 @@ export default function InventoryPage() {
                             <h3 className="font-bold">{view.title}</h3>
                             <button className={quiet} onClick={() => setView(null)}>Close</button>
                         </div>
+                        <p className="text-sm text-zinc-400 mb-4">
+                            Every brick you confirm or correct teaches the sorter: {sorting?.checked ?? 0} so far. It learns from them when you{' '}
+                            <a href="/training" className="text-emerald-400 hover:underline">train again</a>.
+                        </p>
                         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
                             {items.map((item) => (
                                 <div key={item.id} className={`bg-zinc-950 rounded-lg border overflow-hidden ${item.unsure ? 'border-amber-500/60' : 'border-zinc-800'}`}>
