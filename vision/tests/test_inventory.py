@@ -226,7 +226,7 @@ def test_every_brick_that_passes_is_recorded_once_in_order(module, stock, engine
     assert [i["part"] for i in reversed(stock.items())] == ["3001", "3020", "3001", "3020"]
     assert sorter.box_changes == [{"full": 1, "next": 2}]
     image = cv2.imdecode(np.frombuffer(stock.image(stock.items()[0]["id"]), np.uint8), cv2.IMREAD_COLOR)
-    assert image.shape == (128, 128, 3)
+    assert image.shape == (224, 224, 3)  # as large as training wants them
 
 
 def test_unsure_and_failed_bricks_are_recorded_for_checking(module, stock, engine):

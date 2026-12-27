@@ -138,7 +138,8 @@ class Trainer:
             state.log(f"Using {photos} real photos of {len(source.photos)} parts")
         belt_photos = sum(map(len, source.belt_photos.values()))
         if belt_photos:
-            state.log(f"Using {belt_photos} photos from your belt of {len(source.belt_photos)} parts")
+            state.log(f"Using {belt_photos} photos from your belt of {len(source.belt_photos)} parts" +
+                      (f", {source.checked} of them checked on the Inventory page" if source.checked else ""))
             if len(source.belt_photos) < len(source.parts):
                 state.log("WARNING: some parts have no belt photos. The model may favour the parts that do")
         if not photos and not belt_photos:

@@ -254,3 +254,27 @@ def test_a_painted_drawing_is_a_brick_on_the_belt(data, drawn):
     assert np.std([p[m].mean(axis=0) for p, m in pictures], axis=0).min() > 15  # the brick's colour varies
     image = data.paint_drawing(drawing, rng)
     assert image.shape == (224, 224, 3) and image.dtype == np.uint8
+
+
+def test_bricks_checked_by_a_person_are_learned_from(ctx, data):
+    a, b = ctx.parts[:2]
+    inventory = ctx.sandbox.load("inventory").Inventory(ctx.sandbox.output / "inventory.db")
+    jpeg = cv2.imencode(".jpg", photo_of_a_brick())[1].tobytes()
+    wrong, unchecked = [inventory.add(b, image=jpeg)["item"] for _ in range(2)]
+    inventory.correct(wrong, a)
+    inventory.correct(inventory.add(a)["item"], a)  # has no picture
+    assert {p: len(v) for p, v in data.load_checked_bricks([a, b]).items()} == {a: 1}
+    source = data.RenderSource([a, b], views=14)
+    assert source.checked == 1 and source.count(a) == 3 and source.count(b) == 2
+    [(photo, brick)] = source.belt_photos[a]
+    assert photo.shape == (224, 224, 3) and brick is not None
+    inventory.close()
+
+
+def test_training_works_without_or_with_an_old_inventory(ctx, data):
+    assert data.load_checked_bricks(ctx.parts) == {}
+    old = data.sqlite3.connect(ctx.sandbox.output / "inventory.db")
+    old.execute("CREATE TABLE items (id INTEGER, part_id TEXT, image BLOB)")
+    old.commit()
+    old.close()
+    assert data.load_checked_bricks(ctx.parts) == {}

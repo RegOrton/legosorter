@@ -440,7 +440,7 @@ class InferenceEngine:
         if ok and barely_seen and self.state.current_prediction['color']:
             self.state.current_prediction['color_margin'] = 0.0  # such colours were often wrong on real belt videos
         if self.sorter:
-            _, jpeg = cv2.imencode('.jpg', cv2.resize(first, (128, 128), interpolation=cv2.INTER_AREA))
+            _, jpeg = cv2.imencode('.jpg', cv2.resize(first, (224, 224), interpolation=cv2.INTER_AREA))
             # A brick that could not be classified still falls into the box, so it is recorded too
             self.sorter.add(self.state.current_prediction if ok else None, jpeg.tobytes())
 

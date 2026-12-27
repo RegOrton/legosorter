@@ -120,6 +120,7 @@ curl -X POST "http://localhost:8000/capture/stop"
 ```
 - Every brick is saved under that part number, cropped as the live engine crops it. One pass in four is kept for testing.
 - Training uses the photos by itself, and the new model is scored on the belt photos kept for testing.
+- Bricks that you confirm or correct on the Inventory page count as belt photos too, without any capture. Check some bricks, then train again.
 - Capture **all** the parts you train on. If only some have belt photos, the model learns to favour those.
 - A brick that is run past twice can end up in both sets, which flatters the score. For an honest one, use new bricks with `&test_only=true`.
 

@@ -9,6 +9,7 @@ import csv
 import logging
 import os
 import re
+import sqlite3
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -307,6 +308,34 @@ def load_photos(split, parts, folder="real_photos"):
     return photos
 
 
+def load_checked_bricks(parts, limit=200):
+    """
+    Pictures of bricks whose part a person confirmed or corrected on the Inventory page: {part: [square images]}.
+
+    Args:
+        limit: Pictures per part, the newest first
+    """
+    path = base_dir("output") / "inventory.db"
+    if not path.exists():
+        return {}
+    db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        photos = {}
+        for part in parts:
+            rows = db.execute("SELECT image FROM items WHERE checked AND part_id = ? AND image IS NOT NULL "
+                              "ORDER BY id DESC LIMIT ?", (part, limit)).fetchall()
+            images = [cv2.imdecode(np.frombuffer(row[0], np.uint8), cv2.IMREAD_COLOR) for row in rows if row[0]]
+            images = [pad_square(i) for i in images if i is not None]
+            if images:
+                photos[part] = images
+        return photos
+    except sqlite3.OperationalError as e:  # records of an earlier version, not opened by the app yet
+        logger.warning(f"Could not read the checked bricks: {e}")
+        return {}
+    finally:
+        db.close()
+
+
 def load_belt():
     """The part of the calibrated background that shows the belt, or None."""
     path = base_dir("output") / "calibration_bg.npy"
@@ -327,7 +356,10 @@ class RenderSource:
         self.parts = list(dict.fromkeys(parts))
         self.belt = load_belt()
         self.photos = self._with_cut_outs(load_photos("train", self.parts))
-        self.belt_photos = self._with_cut_outs(load_photos("train", self.parts, "belt_photos"))
+        belt_photos, checked = load_photos("train", self.parts, "belt_photos"), load_checked_bricks(self.parts)
+        self.checked = sum(map(len, checked.values()))
+        self.belt_photos = self._with_cut_outs({p: belt_photos.get(p, []) + checked.get(p, [])
+                                                for p in self.parts if p in belt_photos or p in checked})
         views = draw_views(find_part_files(self.parts), views or VIEWS_PER_PART, seed,
                            base_dir("data") / "drawings", progress)
         self.views = {p: v[:-TEST_VIEWS] for p, v in views.items()}
