@@ -13,6 +13,7 @@ from training_data import PART_ID
 import torchvision.transforms as transforms
 from typing import Dict, Any, List
 import shutil
+import time
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -82,8 +83,16 @@ def generate_video_stream():
         logger.error("Camera not available for streaming")
         return
     
+    import inference
+
     while True:
-        ret, frame = cam.get_frame()
+        engine = inference.inference_engine
+        if engine is not None and engine.state.is_running and cam.last_frame is not None:
+            # Show what the engine reads. Reading too would take every other frame away from it
+            time.sleep(0.033)
+            ret, frame = True, cam.last_frame
+        else:
+            ret, frame = cam.get_frame()
         if ret and frame is not None:
             # Encode frame as JPEG
             ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
@@ -504,8 +513,11 @@ def calibrate_background():
     if not engine.state.is_running:
         raise HTTPException(status_code=400, detail="Inference is not running. Start inference first.")
 
-    # Get current frame from camera
-    ret, frame = camera.get_frame()
+    if camera.camera_type == "video_file":
+        frame = camera.empty_belt()  # a video may never show the belt empty
+        ret = frame is not None
+    else:
+        ret, frame = camera.get_frame()
     if not ret or frame is None:
         raise HTTPException(status_code=400, detail="Could not capture frame from camera")
 
@@ -773,6 +785,81 @@ def get_calibration_background():
     except Exception as e:
         logger.error(f"Failed to load calibration background: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to load calibration: {str(e)}")
+
+# Photo capture endpoints
+@app.post("/capture/start")
+def start_capture(part: str, test_only: bool = False):
+    """
+    Save every brick that passes the camera as a labelled photo, until /capture/stop.
+
+    Args:
+        part: Part number of all bricks shown
+        test_only: Keep all of them for testing. Use bricks that were never captured for training
+    """
+    from inference import get_inference_engine
+    from photo_capture import PhotoCapture
+    from training_data import find_part_files
+
+    try:
+        find_part_files([part])
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    engine = get_inference_engine()
+    if not engine.state.is_calibrated:
+        raise HTTPException(status_code=400, detail="Calibrate the background first, with an empty belt")
+    if not engine.state.is_running:
+        cam = get_camera()
+        if cam is None:
+            raise HTTPException(status_code=400, detail="Camera not available")
+        engine.start(cam)
+    engine.start_capture(PhotoCapture(part, test_only))
+    return capture_status()
+
+@app.post("/capture/stop")
+def stop_capture():
+    """Finish the capture. The engine goes back to classifying."""
+    from inference import get_inference_engine
+
+    capture = get_inference_engine().stop_capture()
+    if capture is None:
+        raise HTTPException(status_code=400, detail="No capture is running")
+    return {"message": f"Saved {capture.saved} bricks of {capture.part}", **capture_status(capture.part)}
+
+@app.get("/capture/status")
+def capture_status(part: str = None):
+    """What is being captured, what has been saved, and the newest bricks of the part shown."""
+    import photo_capture
+    from inference import get_inference_engine
+
+    capture = get_inference_engine().capture
+    shown = capture.part if capture else part
+    try:
+        recent = photo_capture.recent_bricks(shown) if shown else []
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {
+        "active": capture is not None,
+        "part": shown,
+        "test_only": capture.test_only if capture else False,
+        "saved": capture.saved if capture else 0,
+        "skipped": capture.skipped if capture else 0,
+        "in_training_parts": shown in (get_settings_manager().get("parts") or []) if shown else None,
+        "counts": photo_capture.count_photos(),
+        "recent": recent
+    }
+
+@app.delete("/capture/{split}/{part}/{brick}")
+def delete_captured_brick(split: str, part: str, brick: str):
+    """Delete the pictures of one brick, for example a hand or a wrong part."""
+    import photo_capture
+
+    try:
+        deleted = photo_capture.delete_brick(split, part, brick)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not deleted:
+        raise HTTPException(status_code=404, detail="No such brick")
+    return {"message": f"Deleted {deleted} pictures"}
 
 # Video file management endpoints
 @app.post("/video/upload")

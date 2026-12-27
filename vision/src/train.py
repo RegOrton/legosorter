@@ -136,7 +136,12 @@ class Trainer:
         photos = sum(map(len, source.photos.values()))
         if photos:
             state.log(f"Using {photos} real photos of {len(source.photos)} parts")
-        else:
+        belt_photos = sum(map(len, source.belt_photos.values()))
+        if belt_photos:
+            state.log(f"Using {belt_photos} photos from your belt of {len(source.belt_photos)} parts")
+            if len(source.belt_photos) < len(source.parts):
+                state.log("WARNING: some parts have no belt photos. The model may favour the parts that do")
+        if not photos and not belt_photos:
             state.log("No real photos found. Renders alone are much weaker on a real camera: see get_real_photos.py")
         return source
 
@@ -284,12 +289,14 @@ class Trainer:
 
     @staticmethod
     def _test(model, source, references, device):
-        """Accuracy on real photos kept out of training or, without any, on new made-up images."""
-        photos = training_data.load_photos("test", source.parts)
+        """Accuracy on photos kept out of training: from the belt if there are any, else downloaded, else made up."""
+        belt_photos = training_data.load_photos("test", source.parts, "belt_photos")
+        photos = belt_photos or training_data.load_photos("test", source.parts)
         if photos:
             images = [i for p in photos for i in photos[p]]
             labels = [p for p in photos for _ in photos[p]]
-            tested_on = f"{len(images)} real photos of {len(photos)} parts"
+            kind = "photos from your belt" if belt_photos else "real photos"
+            tested_on = f"{len(images)} {kind} of {len(photos)} parts"
         else:
             rng = np.random.default_rng(3)
             by_part = {p: source.test_images(p, rng) for p in source.parts}

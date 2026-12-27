@@ -113,6 +113,16 @@ Which parts are learned is the `parts` setting (Settings page, or `POST /setting
 docker-compose exec vision python3 src/get_real_photos.py   # 1.6 GB, once
 ```
 
+**Then capture photos from your own belt** on the Capture Photos page (`http://localhost:3000/capture`), or:
+```bash
+curl -X POST "http://localhost:8000/capture/start?part=3001"   # run 20 or more 2x4 bricks past the camera
+curl -X POST "http://localhost:8000/capture/stop"
+```
+- Every brick is saved under that part number, cropped as the live engine crops it. One pass in four is kept for testing.
+- Training uses the photos by itself, and the new model is scored on the belt photos kept for testing.
+- Capture **all** the parts you train on. If only some have belt photos, the model learns to favour those.
+- A brick that is run past twice can end up in both sets, which flatters the score. For an honest one, use new bricks with `&test_only=true`.
+
 **Start training via API**:
 ```bash
 curl -X POST "http://localhost:8000/train/start?epochs=10&batch_size=48&dataset=ldview"
@@ -233,6 +243,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`train.py`** - Trains the model in the background, builds the reference database, tests the result and puts it in use
 - **`training_data.py`** - Training images: LDView renders from every side mixed with real photos; also the two other datasets
 - **`get_real_photos.py`** - Downloads real LEGO photos and splits them into training and test sets
+- **`photo_capture.py`** - Saves labelled photos of bricks passing the camera, for training and testing
 - **`settings_manager.py`** - Persistent settings storage (dataset, epochs, batch_size, camera_type) saved to JSON
 - **`model.py`** - LegoEmbeddingNet (MobileNetV3 + metric learning)
 - **`synthesizer.py`** - LegoSynthesizer generates synthetic training samples with perspective transforms, shadows, and camera effects (auto-loads calibration background)
@@ -255,6 +266,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 ### Frontend (`frontend/app/`)
 
 - **`page.tsx`** - Main dashboard with live video feed, bounding box visualization, auto-classification pipeline indicator, calibration controls, and machine controls
+- **`capture/page.tsx`** - Collect labelled photos on your own belt, and delete bad ones
 - **`training/page.tsx`** - Training dashboard with live training images, logs, calibration background display, and training controls
 - **`settings/page.tsx`** - Settings page for configuring dataset, training parameters, camera source, and video file upload
 - **`layout.tsx`** - Root layout
@@ -263,6 +275,8 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 ### Data Directories
 
 - **`vision/data/`** - Training data (clean brick images, backgrounds, Rebrickable database)
+- **`vision/data/real_photos/`** - Downloaded photos, split into train and test
+- **`vision/data/belt_photos/`** - Photos captured on your own belt, split into train and test
 - **`vision/data/ldraw_renders/`** - LDraw Python software renderer output
 - **`vision/data/ldview_training/`** - LDView realistic 3D renders
 - **`vision/input/`** - Input images for processing (includes .dat files for LDView training)
@@ -282,9 +296,9 @@ Shared by the app, `build_reference_db.py` and the validation (`training_data.py
 
 - LDView draws each part in white from 120 directions, from every side because bricks land any way up. 12 are kept for testing. Renders are cached in `data/ldview_views/`.
 - Every training image gets a random colour, light, size, turn, shadow and background. Half the backgrounds come from the calibrated belt, if there is one.
-- Half the images of a part are real photos, if `data/real_photos/train/<part>/` has any.
+- Half the images of a part are photos, if there are any: downloaded ones (`data/real_photos/train/<part>/`) and ones from the belt (`data/belt_photos/train/<part>/`) in equal shares.
 - The loss is cross-entropy on the cosine similarity to one direction per part.
-- The finished model is scored on `data/real_photos/test/`, or on the held-out renders. The score is saved in `output/models/lego_embedder_final.json`, and the model before it in `lego_embedder_previous.pth`.
+- The finished model is scored on `data/belt_photos/test/`, else on `data/real_photos/test/`, else on the held-out renders. The score is saved in `output/models/lego_embedder_final.json`, and the model before it in `lego_embedder_previous.pth`.
 - Training continues from the last model if it used the same recipe. Parts no longer in the setting are forgotten.
 
 ### Training Data Sources
@@ -413,6 +427,8 @@ The video file mode allows you to use pre-recorded videos for testing and develo
 - Uploaded videos are stored in `vision/output/video_uploads/`
 - Videos loop automatically when playback reaches the end
 - Playback speed can be adjusted in real-time
+
+**Working without a camera:** the video file mode can stand in for the whole belt. "Calibrate" works out the empty belt from the video by itself, and a photo capture plays the video once from the beginning, so no brick is saved twice. Real belt videos to try: [Bricks](https://mostwiedzy.pl/en/open-research-data/video-of-lego-bricks-on-conveyor-belt-wide-brics,804033744844325-0) (T. Boiński, Gdańsk University of Technology, CC BY-NC-SA, non-commercial). Each video shows one kind of brick: 01 is 2x2 (3003), 03 is 2x3 (3002), 04 is 2x4 (3001), 05 is 2x6 (2456) and 06 is 2x8 (3007).
 
 **Video management API:**
 ```bash

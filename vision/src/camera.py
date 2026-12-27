@@ -1,4 +1,5 @@
 import cv2
+import numpy as np
 import time
 import logging
 import os
@@ -32,6 +33,8 @@ class Camera:
         self._lock = threading.Lock()  # Thread-safe access to video capture
         self.frame_delay = None  # Will be calculated based on video FPS
         self.last_frame_time = 0
+        self.last_frame = None  # the newest frame anyone read
+        self.loops = 0  # how often a video file has started again
 
         # Determine camera type
         if camera_type is not None:
@@ -153,6 +156,7 @@ class Camera:
                 self.logger.info("Video file reached end, looping back to start")
                 try:
                     self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    self.loops += 1
                     ret, frame = self.cap.read()
                     self.last_frame_time = time.time()
                 except Exception as e:
@@ -179,7 +183,33 @@ class Camera:
 
                 self.last_frame_time = time.time()
 
+            self.last_frame = frame
             return True, frame
+
+    def restart_video(self):
+        """Play a video file from its beginning."""
+        with self._lock:
+            if self.camera_type == CAMERA_VIDEO_FILE and self.cap:
+                self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+
+    def empty_belt(self, samples=60):
+        """
+        The background of a video file: at each point, what is there most of the time.
+
+        Works although the video never shows the belt empty, as long as bricks keep moving.
+        """
+        video = cv2.VideoCapture(self.video_file)
+        try:
+            total = int(video.get(cv2.CAP_PROP_FRAME_COUNT))
+            step, frames = max(total // samples, 1), []
+            for i in range(total):
+                if not video.grab():
+                    break
+                if i % step == 0:
+                    frames.append(video.retrieve()[1])
+        finally:
+            video.release()
+        return np.median(frames, axis=0).astype(np.uint8) if frames else None
 
     def release(self):
         """Releases the camera resource."""

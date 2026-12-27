@@ -205,9 +205,15 @@ def render_views(part_files, count, seed, cache_dir, progress=None):
     return views
 
 
-def load_photos(split, parts, folder=None):
-    """Real photos of the given parts, as {part: [square images]}. `split` is 'train' or 'test'."""
-    root = Path(folder) if folder else base_dir("data") / "real_photos"
+def load_photos(split, parts, folder="real_photos"):
+    """
+    Real photos of the given parts, as {part: [square images]}.
+
+    Args:
+        split: 'train' or 'test'
+        folder: 'real_photos' (downloaded) or 'belt_photos' (made with photo_capture.py)
+    """
+    root = base_dir("data") / folder
     photos = {}
     for part in parts:
         images = [cv2.imread(str(p)) for p in sorted((root / split / part).glob("*.jpg"))]
@@ -231,20 +237,22 @@ def load_belt():
 
 
 class RenderSource:
-    """LDView renders, mixed with real photos for the parts that have them."""
+    """LDView renders, mixed with real photos and photos from the belt for the parts that have them."""
 
     def __init__(self, parts, views=None, seed=1, progress=None):
         self.parts = list(dict.fromkeys(parts))
         self.belt = load_belt()
         self.photos = load_photos("train", self.parts)
+        self.belt_photos = load_photos("train", self.parts, "belt_photos")
         views = render_views(find_part_files(self.parts), views or VIEWS_PER_PART, seed,
                              base_dir("data") / "ldview_views", progress)
         self.views = {p: v[:-TEST_VIEWS] for p, v in views.items()}
         self.test_views = {p: v[-TEST_VIEWS:] for p, v in views.items()}
 
     def sample(self, part, rng):
-        photos = self.photos.get(part)
-        if photos and rng.random() < PHOTO_SHARE:
+        kinds = [k[part] for k in (self.photos, self.belt_photos) if part in k]
+        if kinds and rng.random() < PHOTO_SHARE:
+            photos = kinds[rng.integers(len(kinds))]
             return vary_photo(photos[rng.integers(len(photos))], rng)
         views = self.views[part]
         return compose(views[rng.integers(len(views))], rng, self.belt)
@@ -254,7 +262,7 @@ class RenderSource:
         return [compose(view, rng, self.belt) for view in self.test_views[part]]
 
     def count(self, part):
-        return len(self.views[part]) + len(self.photos.get(part, []))
+        return len(self.views[part]) + len(self.photos.get(part, [])) + len(self.belt_photos.get(part, []))
 
 
 class ImageSource:

@@ -145,6 +145,9 @@ class InferenceEngine:
         self.belt_camera = BeltCamera(settings_manager.get("frame_width_mm"), settings_manager.get("camera_elevation"),
                                       settings_manager.get("camera_field_of_view", FIELD_OF_VIEW))
 
+        self.capture = None  # PhotoCapture while labelled photos are being collected
+        self._capture_loops = None
+
         # Follows each brick so it is classified once, from two views where possible
         self.tracker = BrickTracker()
 
@@ -318,6 +321,30 @@ class InferenceEngine:
         """Get detailed calibration status."""
         return self.detector.get_calibration_status()
 
+    def start_capture(self, capture):
+        """
+        Save every brick with `capture` (a PhotoCapture) instead of classifying it.
+
+        A video file is played once from its beginning, so that no brick is saved twice.
+        """
+        self.stop_capture()
+        self._capture_loops = None
+        if self.camera is not None and getattr(self.camera, 'camera_type', None) == 'video_file':
+            self.camera.restart_video()
+            self._capture_loops = self.camera.loops
+        self.tracker.reset()
+        self.tracker.crop_after_classifying = True
+        self.capture = capture
+
+    def stop_capture(self):
+        """Back to classifying. Returns the finished PhotoCapture, or None if none was running."""
+        capture, self.capture = self.capture, None
+        if capture:
+            capture.finish()
+            self.tracker.crop_after_classifying = False
+            self.tracker.reset()
+        return capture
+
     def set_mode(self, mode_str):
         """Set inference mode (auto/manual)."""
         try:
@@ -374,6 +401,11 @@ class InferenceEngine:
     def _detect_objects(self, frame):
         """Detect objects in frame using fast background differencing."""
         if not self.state.is_calibrated:
+            return [], False
+        if self.detector.bg_frame is not None and self.detector.bg_frame.shape != frame.shape:
+            self.state.is_calibrated = False
+            self.state.calibration_status = "Calibrate again: the picture has another size now"
+            logger.warning(self.state.calibration_status)
             return [], False
 
         bounding_boxes, center_detected, _ = self.detector.detect(frame)
@@ -466,7 +498,10 @@ class InferenceEngine:
             belt = self.detector.belt_box(frame.shape[1], frame.shape[0])
             ready = self.tracker.update(bounding_boxes, frame, belt)
 
-            if self.state.mode == InferenceMode.MANUAL.value:
+            capture = self.capture
+            if capture:
+                capture.observe(self.tracker, frame.shape[1])
+            elif self.state.mode == InferenceMode.MANUAL.value:
                 if self.trigger_event.is_set():
                     logger.info("Executing manual trigger...")
                     self._classify_current(frame, bounding_boxes)
@@ -507,6 +542,10 @@ class InferenceEngine:
                     time.sleep(0.01)
                     continue
                 
+                if self.capture and self._capture_loops is not None and self.camera.loops > self._capture_loops:
+                    logger.info("The video has been played once: capture finished")
+                    self.stop_capture()
+
                 # Process frame
                 self._process_frame(frame)
                 

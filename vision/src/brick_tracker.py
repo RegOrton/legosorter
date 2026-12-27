@@ -85,6 +85,7 @@ class BrickTracker:
         self.still_frames = still_frames
         self.still_tolerance = still_tolerance
         self.min_travel = min_travel
+        self.crop_after_classifying = False  # photo capture wants good crops along the whole path
         self.reset()
 
     def reset(self):
@@ -174,12 +175,12 @@ class BrickTracker:
         track.hits += 1
         track.missed = 0
 
-    @staticmethod
-    def _take_view(track, frame, belt):
+    def _take_view(self, track, frame, belt):
         box, (left, top, right, bottom) = track.box, belt
         cut_off = (box['x'] <= left + 2 or box['y'] <= top + 2 or
                    box['x'] + box['width'] >= right - 2 or box['y'] + box['height'] >= bottom - 2)
-        outline = None if track.classified else find_outline(frame, box)
+        wanted = not track.classified or self.crop_after_classifying
+        outline = find_outline(frame, box) if wanted else None
         crop = crop_brick(frame, outline[1] if outline else box)
         if cut_off:
             if track.first_view is None and (track.cut_off_view is None or box['area'] > track.cut_off_view[0]):

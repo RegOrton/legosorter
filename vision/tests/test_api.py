@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 class FakeCamera:
     camera_type = "usb"
+    last_frame = None
 
     def __init__(self, frame):
         self.frame = frame

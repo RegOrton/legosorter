@@ -171,10 +171,13 @@ def test_manual_trigger_uses_the_brick_nearest_the_centre(engine):
     assert engine.inputs[0].shape[0] > 170 and engine.inputs[1].shape[0] < 130
 
 
-@known_defect("a saved calibration at another resolution breaks every frame")
 def test_resolution_change_is_handled(engine):
     engine._process_frame(blank(h=720, w=1280))
     assert engine.state.error is None
+    assert not engine.state.is_calibrated and "another size" in engine.state.calibration_status
+    assert engine.calibrate_background(blank(h=720, w=1280))[0]
+    engine._process_frame(blank(h=720, w=1280))
+    assert engine.state.is_calibrated and engine.state.error is None
 
 
 @known_defect("there is no 'unknown' answer: the nearest part is returned however poor the match")
