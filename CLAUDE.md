@@ -108,7 +108,7 @@ Training teaches a MobileNetV3 backbone to sort images into parts, then keeps it
 
 Which parts are learned is the `parts` setting (Settings page, or `POST /settings`). Each needs a file in the LDraw library or `input/dat_files/`.
 
-**Get real photos first (strongly recommended)**. Renders alone are much weaker on a real camera:
+**Get real photos first (strongly recommended)**. Drawings alone are weaker on a real camera:
 ```bash
 docker-compose exec vision python3 src/get_real_photos.py   # 1.6 GB, once
 ```
@@ -125,7 +125,7 @@ curl -X POST "http://localhost:8000/capture/stop"
 
 **Start training via API**:
 ```bash
-curl -X POST "http://localhost:8000/train/start?epochs=10&batch_size=48&dataset=ldview"
+curl -X POST "http://localhost:8000/train/start?epochs=30&batch_size=48&dataset=ldview"
 ```
 
 **Check training status**:
@@ -152,7 +152,7 @@ curl -X POST "http://localhost:8000/inventory/plan" -H "Content-Type: applicatio
 
 - Records are in `vision/output/inventory.db` (SQLite), with a copy in `inventory_backup.db` made whenever sorting stops.
 - Bricks go into the box being filled. At `box_capacity` bricks (setting, 30) the next brick goes into an empty box, or a new one. Nothing moves the boxes yet: the page says which one to put under the belt.
-- Every brick that is counted is recorded, because it falls into the box either way. Below `min_confidence` (setting, 0.8), or if it could not be classified, it is marked unsure, to be checked by its picture.
+- Every brick that is counted is recorded, because it falls into the box either way. Below `min_confidence` (setting, 0.8), or if it could not be classified, it is marked unsure, to be checked by its picture. The Inventory page offers the likeliest alternatives as buttons.
 - `plan` opens as few boxes as it can. Box 1 counts as nearest.
 - Rows are never deleted: taking a brick out sets `removed_at`, correcting it keeps the first guess in `seen_as`.
 - Bricks are recorded with their colour. Search by words (`q=red 2x4`), and put a colour after a part number to plan by it: `{"3001 red": 4, "3020": 1}`. A brick whose colour is doubtful is marked unsure.
@@ -195,7 +195,11 @@ The vision system uses **embedding-based nearest-neighbor search** for classific
 1. **Training**: Model learns to sort images into parts; the layer before the sorting is the embedding
 2. **Reference Database**: Pre-computed embeddings for known parts stored in `reference_db.npz`
 3. **Classification**: At inference, compute embedding for detected object and find closest match using cosine similarity
-4. **Result**: Returns actual LEGO part ID (e.g., "3001", "3005") with similarity score (0-1)
+4. **Result**: Returns the part (e.g., "3001"), a confidence and up to two alternatives
+
+The **confidence** says how clearly a part leads over all others, not how similar it is. A 2x4 brick on its side looks as much like a 1x4 as like itself, so that is a low confidence at a high similarity. On real belt videos, bricks above 0.8 by similarity were right 54% of the time, above 0.8 by this confidence 71%, above 0.9 79%. It is lowered for bricks that look little like any part the model was taught, and very different ones are "Unknown".
+
+**Corrections teach the sorter which parts to expect**: a part that you confirmed or corrected 20 times counts as five times as likely as one never confirmed (`Inventory.part_weights`). That only decides close calls.
 
 #### Building the Reference Database
 
@@ -274,7 +278,8 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 
 - **`main_api.py`** - FastAPI server with endpoints for training, inference, video streaming, settings, and camera control
 - **`train.py`** - Trains the model in the background, builds the reference database, tests the result and puts it in use
-- **`training_data.py`** - Training images: LDView renders from every side mixed with real photos; also the two other datasets
+- **`brick_renderer.py`** - Ray-traced drawings of bricks lying on a belt, painted in any colour and light
+- **`training_data.py`** - Training images: drawings mixed with cut-out photos; also the two other datasets
 - **`get_real_photos.py`** - Downloads real LEGO photos and splits them into training and test sets
 - **`inventory.py`** - Which brick is in which box: filling boxes, search, picking plans, corrections
 - **`inventory_api.py`** - HTTP endpoints for sorting and the inventory
@@ -333,11 +338,12 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 
 Shared by the app, `build_reference_db.py` and the validation (`training_data.py`, `train.py`):
 
-- LDView draws each part in white from 120 directions, from every side because bricks land any way up. 12 are kept for testing. Renders are cached in `data/ldview_views/`.
-- Every training image gets a random colour, light, size, turn, shadow and background. Half the backgrounds come from the calibrated belt, if there is one.
-- Half the images of a part are photos, if there are any: downloaded ones (`data/real_photos/train/<part>/`) and ones from the belt (`data/belt_photos/train/<part>/`) in equal shares.
+- `brick_renderer.py` ray-traces 252 drawings of each part: in the ways it comes to rest, seen from 45 to 90 degrees, with dark hollows, shadows on the belt and gloss. 12 are kept for testing. They are cached in `data/drawings/`. Drawing 24 parts takes some 10 minutes, once. It needs a PC: the package `embreex` does not exist for the Raspberry Pi.
+- Light and shape are stored apart from colour, so every training image gets a random colour, light, size, turn and background. Half the backgrounds come from the calibrated belt, if there is one.
+- A third of the images of a part are photos, if there are any: downloaded ones (`data/real_photos/train/<part>/`) and ones from the belt (`data/belt_photos/train/<part>/`) in equal shares.
+- Most photos are cut out and given another background and colour. In the archive, every part has its own (all 1x4 bricks are lime, all 2x4 plates lie on white), and a model learns those instead of the shape. Trained the old way, it named 83% of the test photos, but 54% of the same photos in changed colours.
 - The loss is cross-entropy on the cosine similarity to one direction per part.
-- The finished model is scored on `data/belt_photos/test/`, else on `data/real_photos/test/`, else on the held-out renders. The score is saved in `output/models/lego_embedder_final.json`, and the model before it in `lego_embedder_previous.pth`.
+- The finished model is scored on `data/belt_photos/test/`, else on `data/real_photos/test/` in changed colours, else on the held-out drawings. The score is saved in `output/models/lego_embedder_final.json`, and the model before it in `lego_embedder_previous.pth`.
 - Training continues from the last model if it used the same recipe. Parts no longer in the setting are forgotten.
 
 ### Training Data Sources
@@ -368,11 +374,9 @@ python vision/src/generate_ldraw_dataset.py --num-parts 100 --views-per-color 8 
 - Consistent geometry across all angles
 - 23,000+ parts available in LDraw library
 
-#### 2. LDView Realistic 3D Renders (Default)
+#### 2. Ray-Traced Drawings and Photos (Default)
 
-Uses the LDView command-line tool, plus real photos if they are installed. Nothing needs to be generated beforehand; see Training Recipe.
-
-See `vision/LDVIEW_RENDERER.md` for detailed LDView setup instructions.
+The setting is still called `ldview`, after the program that made the pictures before. Nothing needs to be generated beforehand; see Training Recipe. LDView itself is only used by `generate_ldview_training_data.py` (see `vision/LDVIEW_RENDERER.md`).
 
 #### 3. Rebrickable On-the-Fly Synthesis
 
@@ -389,8 +393,8 @@ Uses single-viewpoint CGI renders from Rebrickable with aggressive real-time aug
 Settings are stored in `vision/output/settings.json` and persist across restarts:
 
 **Default Settings:**
-- Dataset: `ldview` (LDView renders plus real photos)
-- Epochs: `10`
+- Dataset: `ldview` (ray-traced drawings plus real photos)
+- Epochs: `30`
 - Batch Size: `48` (at least 32 is used)
 - Parts: 24 common parts
 - Camera Type: `usb`
@@ -624,7 +628,7 @@ Planned:
 
 ### Training stops with an ERROR
 - "No LDraw file for ...": check the part number in Settings, or put its `.dat` file in `vision/input/dat_files/`
-- "LDView not found": run inside Docker, which includes LDView and the LDraw library
+- "The LDraw library was not found": run inside Docker, which includes it
 
 ## References
 

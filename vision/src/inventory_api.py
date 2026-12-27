@@ -50,6 +50,7 @@ def start_sorting():
             raise HTTPException(status_code=400, detail="Camera not available")
         engine.start(camera)
     if engine.sorter is None:
+        engine.part_weights = get_inventory().part_weights()
         engine.start_sorting(Sorter(get_inventory(), get_settings_manager().get("min_confidence", 0.8)))
     return sorting_status()
 
@@ -149,4 +150,5 @@ def correct(item: int, correction: Correction):
         color = options[0]
     if not get_inventory().correct(item, correction.part, color):
         raise HTTPException(status_code=404, detail="No such brick")
+    _engine().part_weights = get_inventory().part_weights()  # the next bricks profit from it
     return {"message": f"Recorded as {correction.part}{' ' + color if color else ''}"}

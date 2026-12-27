@@ -79,7 +79,7 @@ def test_new_parts_can_be_added_to_a_trained_model(ctx):
     np.savez(sb.reference_db, part_ids=ctx.parts[:2], embeddings=old, metadata=[{}, {}])
     trainer = sb.load("train").Trainer
     source = type("S", (), {"parts": ctx.parts[:3]})
-    centres = trainer._starting_centres(source, {"recipe": 2}, sb.reference_db, "cpu").detach().numpy()
+    centres = trainer._starting_centres(source, {"recipe": 3}, sb.reference_db, "cpu").detach().numpy()
     assert np.allclose(centres[:2], old, atol=1e-6) and np.linalg.norm(centres[2]) == pytest.approx(1, abs=1e-5)
 
 
@@ -130,7 +130,7 @@ def test_real_photos_are_used_for_the_score(ctx):
             folder.mkdir(parents=True)
             cv2.imwrite(str(folder / "0.jpg"), np.full((60, 40, 3), 90, np.uint8))
     state = finish(start(ctx, limit=32))
-    assert state.result["tested_on"] == "3 real photos of 3 parts"
+    assert state.result["tested_on"] == "3 real photos in changed colours of 3 parts"
 
 
 def test_reference_database_can_be_rebuilt_for_an_existing_model(ctx):
@@ -150,7 +150,7 @@ def test_engine_loads_the_database_and_finds_exact_matches(sandbox):
     e = sandbox.load("inference").InferenceEngine(sandbox.checkpoint, sandbox.reference_db)
     for part, embedding in zip(names, embeddings):
         name, score = e._find_nearest_neighbor(embedding * 3)  # length must not matter
-        assert name == part and score == pytest.approx(1, abs=1e-5)
+        assert name == part and score > 0.99
 
 
 def test_a_damaged_model_file_does_not_replace_the_working_one(sandbox):
@@ -167,3 +167,40 @@ def test_default_parts_are_valid(sandbox):
     data = sandbox.load("training_data")
     assert len(set(data.DEFAULT_PARTS)) == len(data.DEFAULT_PARTS) == 24
     assert all(data.PART_ID.match(p) for p in data.DEFAULT_PARTS)
+
+
+@pytest.fixture
+def ranking(sandbox):
+    """An engine that knows three parts, two of them hard to tell apart."""
+    e = sandbox.load("inference").InferenceEngine()
+    vectors = np.eye(128)[:3].copy()
+    vectors[1] = vectors[0] * 0.95 + vectors[1] * (1 - 0.95 ** 2) ** 0.5
+    e.reference_db = {"part_ids": ["2x4", "1x4", "plate"], "embeddings": vectors, "sizes": None}
+    e._embed = lambda images: np.repeat(e.seen[None], len(images), axis=0)
+    e.seen = vectors[0]
+    return e
+
+
+def test_confidence_says_how_clearly_a_part_leads(ranking):
+    [(first, close), (second, _), (_, least)] = ranking._rank_parts(ranking.reference_db["embeddings"][0])
+    assert (first, second) == ("2x4", "1x4") and 0.5 < close < 0.8 and least < 0.01  # as similar as can be, yet unsure
+    assert ranking._rank_parts(np.eye(128)[2])[0][1] > 0.99
+    ranking._run_classifier(np.zeros((9, 9, 3), np.uint8))
+    p = ranking.state.current_prediction
+    assert (p["class_name"], p["alternatives"]) == ("2x4", ["1x4"]) and p["confidence"] == pytest.approx(close)
+
+
+def test_a_brick_that_looks_like_nothing_taught_is_unknown(ranking):
+    ranking.seen = np.eye(128)[50]
+    ranking._run_classifier(np.zeros((9, 9, 3), np.uint8))
+    p = ranking.state.current_prediction
+    assert (p["class_name"], p["confidence"], p["alternatives"]) == ("Unknown", 0, [])
+    half_known = np.eye(128)[2] * 0.62 + np.eye(128)[50] * 0.78  # leads clearly, but is not much like it
+    [(part, confidence), *_] = ranking._rank_parts(half_known)
+    assert part == "plate" and confidence < 0.6
+
+
+def test_parts_that_turn_up_often_win_close_calls_only(ranking):
+    ranking.part_weights = {"1x4": np.log(5)}
+    assert ranking._rank_parts(ranking.reference_db["embeddings"][0])[0][0] == "1x4"
+    assert ranking._rank_parts(np.eye(128)[2])[0][0] == "plate"

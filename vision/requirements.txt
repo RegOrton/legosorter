@@ -9,3 +9,4 @@ fastapi
 uvicorn
 tqdm
 python-multipart
+embreex; platform_machine != "aarch64"

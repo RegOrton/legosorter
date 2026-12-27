@@ -35,13 +35,13 @@ def make_engine(ctx, checkpoint, reference_db, background):
 
 def record_looks(engine):
     """Also keep what the engine would have said without brick size. Returns the growing list."""
-    find, looks = engine._find_nearest_neighbor, []
+    rank, looks = engine._rank_parts, []
 
     def both(embedding, size_mm=None):
-        looks.append(find(embedding)[0])
-        return find(embedding, size_mm)
+        looks.append((rank(embedding) or [(None, 0)])[0][0])
+        return rank(embedding, size_mm)
 
-    engine._find_nearest_neighbor = both
+    engine._rank_parts = both
     return looks
 
 

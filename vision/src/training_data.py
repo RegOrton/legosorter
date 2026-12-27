@@ -1,5 +1,5 @@
 """
-Training images: LDView renders and real photos, varied so the model learns shape.
+Training images: ray-traced drawings and real photos, varied so the model learns shape.
 
 A source has `parts` (list of part ids) and `sample(part, rng)`, which returns one
 224x224 BGR training image. train.py and build_reference_db.py both use these.
@@ -21,9 +21,10 @@ from brick_tracker import crop_brick
 logger = logging.getLogger(__name__)
 
 SIZE = 224
-VIEWS_PER_PART = 120
+VIEWS_PER_PART = 252
 TEST_VIEWS = 12  # of those, never trained on
-PHOTO_SHARE = 0.5  # of the images of a part that has photos
+PHOTO_SHARE = 0.35  # of the images of a part that has photos
+CUT_OUT_SHARE = 0.85  # of the photos shown: with another background, and mostly another colour
 
 # Common parts, all with photos in the public archive that get_real_photos.py reads
 DEFAULT_PARTS = ("2357 3001 3002 3003 3004 3005 3009 3010 3020 3021 3022 3023 3024 3034 3039 3040b "
@@ -112,11 +113,17 @@ def add_shadow(frame, bgra, x, y, rng):
     return frame * (1 - rng.uniform(0.1, 0.6) * mask[..., None])
 
 
-def compose(render, rng, belt=None):
-    """One training image from a white render with transparency: random colour, light, size, turn and belt."""
-    bgra = turn(render, rng.uniform(0, 360)).astype(np.float32)
+def compose(cut_out, rng, belt=None, tint=True):
+    """
+    One training image from a brick with transparency: random light, size, turn and belt.
+
+    Args:
+        cut_out: BGRA picture. White if it is to be tinted
+        tint: Give it a random colour
+    """
+    bgra = turn(cut_out, rng.uniform(0, 360)).astype(np.float32)
     bgra[..., :3] = 255 * (bgra[..., :3] / 255) ** rng.uniform(0.6, 1.8)  # softer or harder lighting
-    bgra[..., :3] *= rng.uniform(0.1, 1.0, 3).astype(np.float32)
+    bgra[..., :3] *= rng.uniform(0.1, 1.0, 3).astype(np.float32) if tint else rng.uniform(0.7, 1.0)
     long_side = np.exp(rng.uniform(np.log(28), np.log(200)))  # a brick covers few pixels of a camera frame
     scale = long_side / max(bgra.shape[:2])
     bgra = cv2.resize(np.clip(bgra, 0, 255).astype(np.uint8), None, fx=scale, fy=scale,
@@ -133,6 +140,86 @@ def compose(render, rng, belt=None):
     dx, dy = rng.uniform(-0.05, 0.05, 2) * max(w, h)
     crop = crop_brick(frame, {"x": x + dx, "y": y + dy, "width": w, "height": h}, fill=rng.uniform(0.75, 0.92))
     return resize(crop)
+
+
+def cut_out(image):
+    """
+    The brick in a square photo with a plain background.
+
+    Photos of one part tend to share a colour and a background, and the model would learn those
+    instead of the shape. Cut out, a brick can be given any other.
+
+    Returns:
+        BGRA picture trimmed to the brick, or None if it cannot be told from the background
+    """
+    work, rim = 128, 5
+    small = cv2.resize(image, (work, work), interpolation=cv2.INTER_AREA)
+    lab = cv2.cvtColor(small.astype(np.float32) / 255, cv2.COLOR_BGR2Lab)
+    border = np.ones((work, work), bool)
+    border[rim:-rim, rim:-rim] = False
+    # Colour counts more than lightness, because of the shadow
+    differs = np.linalg.norm((lab - np.median(lab[border], axis=0)) * [0.5, 1.4, 1.4], axis=2)
+    most = np.percentile(differs, 97)
+    surely = differs > max(0.7 * most, 10)
+    if surely.sum() < 50:
+        return None
+    labels = np.where(differs > max(0.35 * most, 6), cv2.GC_PR_FGD, cv2.GC_PR_BGD).astype(np.uint8)
+    labels[surely] = cv2.GC_FGD
+    labels[border] = cv2.GC_BGD
+    try:
+        cv2.grabCut(small, labels, None, np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_MASK)
+    except cv2.error:
+        return None
+    mask = ((labels == cv2.GC_FGD) | (labels == cv2.GC_PR_FGD)).astype(np.uint8)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    outlines = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]
+    if not outlines:
+        return None
+    outline = max(outlines, key=cv2.contourArea)
+    mask = cv2.fillPoly(np.zeros_like(mask), [outline], 1)
+    area = float(mask.sum())
+    if not 0.08 * work ** 2 < area < 0.8 * work ** 2 or area < 0.7 * cv2.contourArea(cv2.convexHull(outline)):
+        return None
+    soft = cv2.resize(cv2.GaussianBlur(mask.astype(np.float32), (3, 3), 0), image.shape[1::-1])
+    return trim(np.dstack([image, (soft * 255).astype(np.uint8)]))
+
+
+def whiten(bgra):
+    """The same brick in white, keeping its light and shade."""
+    gray = cv2.cvtColor(bgra[..., :3], cv2.COLOR_BGR2GRAY).astype(np.float32)
+    brightest = max(np.percentile(gray[bgra[..., 3] > 127], 92), 20)
+    gray = np.clip(gray / brightest * 235, 0, 255).astype(np.uint8)
+    return np.dstack([gray, gray, gray, bgra[..., 3]])
+
+
+def paste_photo(bgra, rng, belt=None):
+    """One training image from a cut-out photo: on another background, and mostly in another colour."""
+    if rng.random() < 0.6:
+        return compose(whiten(bgra), rng, belt)
+    if rng.random() < 0.5:
+        bgra = np.dstack([bgra[..., rng.permutation(3)], bgra[..., 3]])
+    return compose(bgra, rng, belt, tint=False)
+
+
+def paint_drawing(drawing, rng, belt=None):
+    """One training image from a ray-traced drawing (see brick_renderer.py)."""
+    from brick_renderer import paint
+
+    image, brick = paint(drawing, rng, lambda rng, side: random_background(rng, side, belt))
+    ys, xs = np.nonzero(brick)
+    box = {"x": xs.min(), "y": ys.min(), "width": np.ptp(xs) + 1, "height": np.ptp(ys) + 1}
+    long_side = max(box["width"], box["height"])
+    scale = np.exp(rng.uniform(np.log(45), np.log(SIZE))) / long_side  # a brick covers few pixels of a camera frame
+    if scale < 1:
+        image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        box = {k: v * scale for k, v in box.items()}
+        long_side *= scale
+    if rng.random() < 0.3:
+        image = cv2.GaussianBlur(image, (3, 3), 0)
+    image = np.clip(image + rng.normal(0, rng.uniform(0, 4), image.shape), 0, 255).astype(np.uint8)
+    for side in ("x", "y"):
+        box[side] += rng.uniform(-0.05, 0.05) * long_side
+    return resize(crop_brick(image, box, fill=rng.uniform(0.75, 0.92)))
 
 
 def resize(image):
@@ -167,39 +254,36 @@ def vary_photo(image, rng):
 
 # --- Sources ----------------------------------------------------------------------------------
 
-def render_views(part_files, count, seed, cache_dir, progress=None):
+def draw_views(part_files, count, seed, cache_dir, progress=None):
     """
-    White LDView renders of each part from `count` directions all around it.
+    `count` ray-traced drawings of each part lying on a belt, seen from above.
 
-    Bricks land any way up, so every direction is equally likely. Renders are kept
-    in `cache_dir`, so only new parts take time on the next run.
+    They are kept in `cache_dir`, so only new parts take time on the next run.
     """
-    from ldview_renderer import LDViewRenderer
+    from brick_renderer import Part
 
-    library = ldraw_dir()
-    renderer = LDViewRenderer(ldraw_dir=str(library) if library else None, output_size=(SIZE, SIZE))
-    rng = np.random.default_rng(seed)
-    directions = [(np.degrees(np.arcsin(rng.uniform(-1, 1))), rng.uniform(0, 360)) for _ in range(count)]
+    shapes = {}
 
     def one(job):
         part, i = job
         path = Path(cache_dir) / part / f"{seed}_{i:03d}.png"
-        image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED) if path.exists() else None
-        if image is None:
-            image = renderer.render(str(part_files[part]), *directions[i], color=(255, 255, 255))
-            if image.shape[2] != 4:
-                raise RuntimeError(f"LDView gave no transparency for {part}")
-            image = trim(image)
+        drawing = cv2.imread(str(path), cv2.IMREAD_UNCHANGED) if path.exists() else None
+        if drawing is None:
+            if part not in shapes:
+                shapes[part] = Part(part_files[part], ldraw_dir())
+            drawing = shapes[part].draw(np.random.default_rng([seed, i]))
             path.parent.mkdir(parents=True, exist_ok=True)
             unfinished = path.with_suffix(".part.png")
-            cv2.imwrite(str(unfinished), image)
+            cv2.imwrite(str(unfinished), drawing)
             os.replace(unfinished, path)
-        return image
+        return drawing
 
     views = {}
     with ThreadPoolExecutor(4) as pool:
         for n, part in enumerate(part_files):
-            views[part] = list(pool.map(one, [(part, i) for i in range(count)]))
+            first = one((part, 0))  # loads the shape once, before the threads need it
+            views[part] = [first, *pool.map(one, [(part, i) for i in range(1, count)])]
+            shapes.clear()
             if progress:
                 progress(n + 1, len(part_files), part)
     return views
@@ -237,29 +321,38 @@ def load_belt():
 
 
 class RenderSource:
-    """LDView renders, mixed with real photos and photos from the belt for the parts that have them."""
+    """Ray-traced drawings, mixed with real photos and photos from the belt for the parts that have them."""
 
     def __init__(self, parts, views=None, seed=1, progress=None):
         self.parts = list(dict.fromkeys(parts))
         self.belt = load_belt()
-        self.photos = load_photos("train", self.parts)
-        self.belt_photos = load_photos("train", self.parts, "belt_photos")
-        views = render_views(find_part_files(self.parts), views or VIEWS_PER_PART, seed,
-                             base_dir("data") / "ldview_views", progress)
+        self.photos = self._with_cut_outs(load_photos("train", self.parts))
+        self.belt_photos = self._with_cut_outs(load_photos("train", self.parts, "belt_photos"))
+        views = draw_views(find_part_files(self.parts), views or VIEWS_PER_PART, seed,
+                           base_dir("data") / "drawings", progress)
         self.views = {p: v[:-TEST_VIEWS] for p, v in views.items()}
         self.test_views = {p: v[-TEST_VIEWS:] for p, v in views.items()}
+
+    @staticmethod
+    def _with_cut_outs(photos):
+        """{part: [(photo, its cut-out or None)]}"""
+        with ThreadPoolExecutor(4) as pool:
+            return {part: list(zip(images, pool.map(cut_out, images))) for part, images in photos.items()}
 
     def sample(self, part, rng):
         kinds = [k[part] for k in (self.photos, self.belt_photos) if part in k]
         if kinds and rng.random() < PHOTO_SHARE:
             photos = kinds[rng.integers(len(kinds))]
-            return vary_photo(photos[rng.integers(len(photos))], rng)
+            photo, brick = photos[rng.integers(len(photos))]
+            if brick is not None and rng.random() < CUT_OUT_SHARE:
+                return paste_photo(brick, rng, self.belt)
+            return vary_photo(photo, rng)
         views = self.views[part]
-        return compose(views[rng.integers(len(views))], rng, self.belt)
+        return paint_drawing(views[rng.integers(len(views))], rng, self.belt)
 
     def test_images(self, part, rng):
-        """Images made from directions the model has not been trained on."""
-        return [compose(view, rng, self.belt) for view in self.test_views[part]]
+        """Images made from drawings the model has not been trained on."""
+        return [paint_drawing(view, rng, self.belt) for view in self.test_views[part]]
 
     def count(self, part):
         return len(self.views[part]) + len(self.photos.get(part, [])) + len(self.belt_photos.get(part, []))

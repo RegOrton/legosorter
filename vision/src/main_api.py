@@ -295,14 +295,14 @@ def reset_settings():
     return {"message": "Settings reset to defaults", "settings": settings_manager.get_all()}
 
 @app.post("/train/start")
-def start_training(epochs: int = 10, batch_size: int = 48, dataset: str = "ldview"):
+def start_training(epochs: int = 30, batch_size: int = 48, dataset: str = "ldview"):
     """
     Start training with specified dataset.
 
     Args:
         epochs: Number of training epochs
         batch_size: Training batch size
-        dataset: "ldview" (LDView renders plus real photos, recommended), "ldraw" (Python software renderer)
+        dataset: "ldview" (ray-traced drawings plus real photos, recommended), "ldraw" (Python software renderer)
             or "rebrickable" (Rebrickable pictures)
 
     The parts to learn come from the "parts" setting. The live engine switches to the new model when training ends.

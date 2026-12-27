@@ -147,7 +147,7 @@ def test_correcting_the_colour_keeps_the_first_guess(stock):
 
 def test_records_from_before_colours_are_kept(module, tmp_path):
     old = module.sqlite3.connect(tmp_path / "old.db")
-    old.executescript(module.SCHEMA.replace(",\n    color TEXT,\n    seen_color TEXT", ""))
+    old.executescript(module.SCHEMA.replace(",\n    color TEXT,\n    seen_color TEXT,\n    alternatives TEXT,\n    checked INTEGER NOT NULL DEFAULT 0", ""))
     old.executescript("""INSERT INTO boxes VALUES (1, 30, 'filling'); INSERT INTO parts VALUES ('3001', 'Brick 2x4');
                          INSERT INTO items VALUES (7, 1, '3001', '3001', 0.9, 0, NULL, '', NULL);""")
     assert len(old.execute("SELECT * FROM items").fetchone()) == 9
@@ -264,6 +264,7 @@ def test_the_api(ctx, sandbox):
     api.camera = type("Camera", (), {"get_frame": lambda self: (True, frame["now"]), "camera_type": "usb", "last_frame": None})()
     assert "Train" in client.post("/sorting/start").json()["detail"]
     engine.reference_db = {"part_ids": ["3001"], "embeddings": np.eye(128)[:1], "sizes": None}
+    engine._embed = lambda images: np.eye(128)[[0] * len(images)]
     assert "background" in client.post("/sorting/start").json()["detail"]
     engine.detector.calibrate(blank(), save_to_disk=False)
     engine.state.is_calibrated = True
@@ -291,3 +292,27 @@ def test_the_api(ctx, sandbox):
     assert client.get("/inventory").json()["parts"] == []
     assert client.post("/inventory/put_back", json={"items": [item["id"]]}).json() == {"returned": 1}
     assert (sandbox.output / "inventory_backup.db").exists()
+
+
+def test_the_runner_up_is_kept_and_corrections_are_learned_from(module, stock, ctx, sandbox):
+    sorter = module.Sorter(stock, 0.8)
+    sorter.add({"class_name": "3010", "confidence": 0.6, "alternatives": ["3001", "3009"]}, b"")
+    [item] = stock.items()
+    assert item["alternatives"] == ["3001", "3009"] and item["unsure"] and stock.part_weights() == {}
+    for _ in range(9):
+        stock.correct(stock.add("3010")["item"], "3001")
+    stock.correct(stock.add("3020")["item"], "3020")
+    stock.correct(stock.add("Unknown")["item"], "Unknown")
+    weights = stock.part_weights()
+    assert set(weights) == {"3001", "3020"} and 0 < weights["3020"] < weights["3001"] < np.log(5)
+    for _ in range(50):
+        stock.correct(stock.add("3001")["item"], "3001")
+    assert stock.part_weights()["3001"] == pytest.approx(np.log(5))
+
+
+def test_a_correction_reaches_the_engine_at_once(sandbox):
+    client = TestClient(sandbox.load("main_api").app, raise_server_exceptions=False)
+    item = sandbox.load("inventory").get_inventory().add("3010", alternatives=["3001"])["item"]
+    assert client.get("/inventory/items").json()["items"][0]["alternatives"] == ["3001"]
+    assert client.post(f"/inventory/items/{item}/correct", json={"part": "3001"}).status_code == 200
+    assert set(sandbox.load("inference").get_inference_engine().part_weights) == {"3001"}

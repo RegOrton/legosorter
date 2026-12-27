@@ -33,7 +33,7 @@ DATASET_REBRICKABLE = "rebrickable"
 DATASET_LDRAW = "ldraw"
 DATASET_LDVIEW = "ldview"
 
-RECIPE = 2  # a model trained with another recipe is not continued, but replaced
+RECIPE = 3  # a model trained with another recipe is not continued, but replaced
 IMAGES_PER_PART = 160  # per epoch
 MIN_BATCH = 32  # smaller batches make the network's running averages too noisy
 PEAK_LR = 3e-3
@@ -130,7 +130,7 @@ class Trainer:
         def progress(done, total, part):
             if self.stop_event.is_set():
                 raise RuntimeError("Stopped before training began")
-            state.log(f"Rendered {part} ({done}/{total})")
+            state.log(f"Drew {part} ({done}/{total})")
 
         source = training_data.RenderSource(parts or training_data.DEFAULT_PARTS, progress=progress)
         photos = sum(map(len, source.photos.values()))
@@ -142,7 +142,7 @@ class Trainer:
             if len(source.belt_photos) < len(source.parts):
                 state.log("WARNING: some parts have no belt photos. The model may favour the parts that do")
         if not photos and not belt_photos:
-            state.log("No real photos found. Renders alone are much weaker on a real camera: see get_real_photos.py")
+            state.log("No real photos found. Drawings alone are weaker on a real camera: see get_real_photos.py")
         return source
 
     def _load_previous(self, model, models_dir, device):
@@ -295,7 +295,14 @@ class Trainer:
         if photos:
             images = [i for p in photos for i in photos[p]]
             labels = [p for p in photos for _ in photos[p]]
-            kind = "photos from your belt" if belt_photos else "real photos"
+            if belt_photos:
+                kind = "photos from your belt"
+            else:
+                # In the archive, colour and background give many parts away. Changing both makes the test honest
+                rng = np.random.default_rng(3)
+                bricks = [training_data.cut_out(i) for i in images]
+                images = [i if b is None else training_data.paste_photo(b, rng) for i, b in zip(images, bricks)]
+                kind = "real photos in changed colours"
             tested_on = f"{len(images)} {kind} of {len(photos)} parts"
         else:
             rng = np.random.default_rng(3)

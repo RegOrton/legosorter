@@ -117,13 +117,11 @@ def test_training_images_vary_and_have_the_right_shape(source):
     assert len({i.tobytes() for i in images}) == 6 and np.std([i.mean() for i in images]) > 5
 
 
-def test_views_are_cached_and_some_are_kept_for_testing(ctx, data, source):
+def test_drawings_are_cached_and_some_are_kept_for_testing(ctx, data, source, monkeypatch):
     part = source.parts[0]
     assert len(source.views[part]) == 4 and len(source.test_views[part]) == 12
-    renderer = ctx.sandbox.load("ldview_renderer")
-    before = len(renderer.subprocess.commands)
+    monkeypatch.setattr(ctx.sandbox.load("brick_renderer"), "Part", None)  # drawing again would fail
     again = data.RenderSource(source.parts, views=16)
-    assert not [c for c in renderer.subprocess.commands[before:] if "-v" not in c]
     assert np.array_equal(again.views[part][0], source.views[part][0])
 
 
@@ -139,7 +137,7 @@ def test_real_photos_are_mixed_in_for_the_parts_that_have_them(ctx, data):
             photos += source.sample(a, rng).shape == (224, 224, 3)
         except KeyError:
             pass
-    assert 35 < photos < 65
+    assert 20 < photos < 50
     with pytest.raises(KeyError):
         source.sample(b, rng)
 
@@ -188,3 +186,71 @@ def test_model_sees_the_same_numbers_in_training_and_live(sandbox, data):
     engine = sandbox.load("inference").InferenceEngine()
     live = engine.transform(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
     assert torch.allclose(live, data.to_tensor([image])[0], atol=1e-5)
+
+
+def photo_of_a_brick(color=(40, 160, 60), background=205):
+    """A brick with studs and a soft shadow on a plain background."""
+    image = np.full((224, 224, 3), background, np.float32)
+    shadow = cv2.GaussianBlur(cv2.rectangle(np.zeros((224, 224), np.float32), (75, 90), (185, 160), 1, -1), (0, 0), 6)
+    image *= 1 - 0.3 * shadow[..., None]
+    cv2.rectangle(image, (60, 80), (170, 145), color, -1)
+    for x in (80, 115, 150):
+        cv2.circle(image, (x, 112), 10, [c * 1.3 for c in color], -1)
+    return np.clip(image, 0, 255).astype(np.uint8)
+
+
+@pytest.mark.parametrize("color,background", [((40, 160, 60), 205), ((25, 25, 25), 240), ((225, 225, 225), 120)])
+def test_a_brick_is_cut_out_of_its_photo_without_the_shadow(data, color, background):
+    cut = data.cut_out(photo_of_a_brick(color, background))
+    assert cut.shape[2] == 4 and cut.shape[1] == pytest.approx(111, abs=6) and cut.shape[0] == pytest.approx(66, abs=6)
+    assert (cut[..., 3] > 127).mean() > 0.93
+
+
+def test_what_cannot_be_cut_out_is_used_as_it_is(data, ctx):
+    assert data.cut_out(np.full((224, 224, 3), 90, np.uint8)) is None
+    noise = np.random.default_rng(0).integers(0, 255, (224, 224, 3), dtype=np.uint8)
+    data.cut_out(noise)  # whatever it finds, it must not fail
+
+
+def test_photos_do_not_give_the_part_away_by_colour_or_background(data):
+    """In the archive, each part has its own colours and background."""
+    cut, rng = data.cut_out(photo_of_a_brick()), np.random.default_rng(0)
+    images = [data.paste_photo(cut, rng) for _ in range(60)]
+    corners = np.array([i[:12, :12].mean() for i in images])
+    middles = np.array([i[100:124, 100:124].reshape(-1, 3).mean(axis=0) for i in images])
+    assert all(i.shape == (224, 224, 3) for i in images) and corners.std() > 40
+    greenest = (middles.argmax(axis=1) == 1).mean()
+    assert greenest < 0.7
+
+
+@pytest.fixture
+def drawn(ctx, data):
+    renderer = ctx.sandbox.load("brick_renderer")
+    part = renderer.Part(data.find_part_files(["syn-brick-2x4"])["syn-brick-2x4"], ctx.library)
+    return renderer, part
+
+
+def test_drawings_show_bricks_the_way_they_lie(drawn):
+    _, part = drawn
+    assert part.share.sum() == pytest.approx(1)
+    for seed in range(12):
+        mask, sky, lamp, gloss = part.draw(np.random.default_rng(seed)).transpose(2, 0, 1)
+        ys, xs = np.nonzero(mask > 127)
+        assert 0.05 < (mask > 127).mean() < 0.7
+        assert min(ys.min(), xs.min()) > 5 and max(ys.max(), xs.max()) < 218  # all of it, with belt around it
+        corner = sky[:20, :20].mean()
+        beside = sky[(cv2.dilate(mask, np.ones((9, 9))) > 0) & (mask == 0)].mean()
+        assert corner > 100 and beside < corner  # it is darker right next to a brick
+
+
+def test_a_painted_drawing_is_a_brick_on_the_belt(data, drawn):
+    renderer, part = drawn
+    rng, drawing = np.random.default_rng(1), part.draw(np.random.default_rng(3))
+    green = lambda rng, side: np.full((side, side, 3), (0, 180, 0), np.uint8)
+    pictures = [renderer.paint(drawing, rng, green) for _ in range(20)]
+    for picture, mask in pictures:
+        b, g, r = picture[:8, :8].reshape(-1, 3).mean(axis=0)
+        assert picture.shape == (224, 224, 3) and mask.any() and g > b and g > r
+    assert np.std([p[m].mean(axis=0) for p, m in pictures], axis=0).min() > 15  # the brick's colour varies
+    image = data.paint_drawing(drawing, rng)
+    assert image.shape == (224, 224, 3) and image.dtype == np.uint8

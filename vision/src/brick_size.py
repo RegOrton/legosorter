@@ -27,8 +27,8 @@ OUTLIER_SHARE = 0.02  # chance that a measurement is simply wrong, so size never
 
 # --- 1. How large a part can look ---------------------------------------------------------------
 
-def load_shape(part_file, library):
-    """Corner points of a part, and the centre of its surface, in millimetres."""
+def load_triangles(part_file, library):
+    """Surface of a part as triangles, shape (n, 3, 3), in millimetres."""
     from ldraw_parser import LDrawParser, LDrawPart
 
     if library is None:
@@ -40,7 +40,12 @@ def load_shape(part_file, library):
         triangles += [q.vertices[[0, 1, 2]], q.vertices[[0, 2, 3]]]
     if not triangles:
         raise ValueError(f"No shape found for {part_file.stem}")
-    triangles = np.array(triangles) * MM_PER_LDU
+    return np.array(triangles) * MM_PER_LDU
+
+
+def load_shape(part_file, library):
+    """Corner points of a part, and the centre of its surface, in millimetres."""
+    triangles = load_triangles(part_file, library)
     areas = np.linalg.norm(np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]), axis=1)
     centre = np.average(triangles.mean(axis=1), axis=0, weights=areas)
     return np.unique(triangles.reshape(-1, 3).round(3), axis=0), centre

@@ -180,7 +180,6 @@ def test_resolution_change_is_handled(engine):
     assert engine.state.is_calibrated and engine.state.error is None
 
 
-@known_defect("there is no 'unknown' answer: the nearest part is returned however poor the match")
 def test_poor_match_is_reported_as_unknown(sandbox):
     e = sandbox.load("inference").InferenceEngine()
     e.reference_db = {"part_ids": ["3001"], "embeddings": np.eye(128)[:1]}

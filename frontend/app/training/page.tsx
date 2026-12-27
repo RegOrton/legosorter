@@ -427,7 +427,7 @@ export default function TrainingPage() {
                         <div className="text-xs text-zinc-500 p-4 bg-zinc-950 rounded-lg border border-zinc-800 space-y-2">
                             <p>Training will use settings configured in the Settings tab.</p>
                             <p>Backbone: MobileNetV3</p>
-                            <p>Images: LDView renders, plus real photos if installed</p>
+                            <p>Images: ray-traced drawings, plus real photos if installed</p>
                             <div className="pt-2 mt-2 border-t border-zinc-800">
                                 <p className={`font-bold ${status?.checkpoint_loaded ? 'text-blue-400' : 'text-amber-400'}`}>
                                     {status?.checkpoint_loaded ? '⚡ Incremental Training Mode' : '🆕 Fresh Training Mode'}

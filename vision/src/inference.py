@@ -48,6 +48,10 @@ class LegoClassifier(nn.Module):
 
 # Training compares embeddings at this scale, so similarity * SCALE is a log-probability up to a constant
 SCALE = 16.0
+# Best similarity of parts the model was taught: below UNKNOWN_BELOW for 1 to 4 in 100. Of gears and wheels it was not
+# taught, a quarter are below that and two thirds below FAMILIAR_FROM
+UNKNOWN_BELOW, FAMILIAR_FROM = 0.55, 0.7
+WORTH_NAMING = 0.03  # least confidence of an alternative that is offered
 
 
 class InferenceMode(Enum):
@@ -152,6 +156,7 @@ class InferenceEngine:
                                       settings_manager.get("camera_field_of_view", FIELD_OF_VIEW))
 
         self.capture = None  # PhotoCapture while labelled photos are being collected
+        self.part_weights = {}  # {part: how much more likely it is, as a logarithm}, see Inventory.part_weights
         self.sorter = None  # Sorter while bricks are being recorded in the inventory
         self._stop_at_loop = None  # a video file is captured or sorted only once
 
@@ -223,40 +228,39 @@ class InferenceEngine:
         long_side, short_side = np.median(sizes, axis=0)
         return float(long_side), float(short_side), None if elevations[0] is None else float(np.median(elevations))
 
-    def _find_nearest_neighbor(self, embedding, size_mm=None):
+    def _rank_parts(self, embedding, size_mm=None, count=3):
         """
-        Find the best part in the reference database.
+        The parts this could be, most likely first.
 
         Args:
             embedding: Embedding of the brick
             size_mm: Result of `_size_mm`. If given, parts that cannot look that size lose out
+            count: How many to return
 
         Returns:
-            Tuple of (part id, cosine similarity to that part)
+            List of (part id, confidence). The confidence says how clearly a part leads over all others, and is
+            lowered for a brick that looks little like any part the model was taught. Empty without a database, or if
+            the brick looks like none of them
         """
         if self.reference_db is None:
-            return None, 0.0
-
-        # Normalize query embedding
-        embedding_norm = embedding / (np.linalg.norm(embedding) + 1e-8)
-
-        # Normalize reference embeddings
-        ref_embeddings = self.reference_db['embeddings']
-        ref_norms = np.linalg.norm(ref_embeddings, axis=1, keepdims=True) + 1e-8
-        ref_embeddings_norm = ref_embeddings / ref_norms
-
-        # Compute cosine similarity
-        similarities = np.dot(ref_embeddings_norm, embedding_norm)
-
-        # Find best match
-        scores = similarities * SCALE
+            return []
+        references = self.reference_db['embeddings']
+        references = references / (np.linalg.norm(references, axis=1, keepdims=True) + 1e-8)
+        similarities = references @ (embedding / (np.linalg.norm(embedding) + 1e-8))
+        familiar = (similarities.max() - UNKNOWN_BELOW) / (FAMILIAR_FROM - UNKNOWN_BELOW)
+        if familiar < 0:
+            return []
+        parts = self.reference_db['part_ids']
+        scores = similarities * SCALE + [self.part_weights.get(p, 0.0) for p in parts]
         if size_mm is not None and self.reference_db.get('sizes') is not None:
             scores = scores + size_scores(size_mm[:2], self.reference_db['sizes'], size_mm[2])
-        best_idx = np.argmax(scores)
-        best_similarity = similarities[best_idx]
-        best_part = self.reference_db['part_ids'][best_idx]
+        chances = np.exp(scores - scores.max())
+        chances *= min(familiar, 1) / chances.sum()
+        return [(parts[i], float(chances[i])) for i in np.argsort(-chances)[:count]]
 
-        return best_part, float(best_similarity)
+    def _find_nearest_neighbor(self, embedding, size_mm=None):
+        """The most likely part as (part id, confidence), or (None, 0.0)."""
+        return next(iter(self._rank_parts(embedding, size_mm, 1)), (None, 0.0))
 
     def calibrate_background(self, frame):
         """
@@ -538,37 +542,19 @@ class InferenceEngine:
 
             color, color_margin = brick_color.name(np.median(colors, axis=0)) if len(colors) else (None, None)
 
-            # Find nearest neighbor in reference database
-            part_id, similarity = self._find_nearest_neighbor(embedding, size_mm)
-
-            if part_id is not None:
-                # Use nearest-neighbor result
-                prediction = {
-                    'class_id': -1,  # Not used for nearest-neighbor
-                    'class_name': part_id,
-                    'confidence': similarity,
-                    'probabilities': [],  # Not applicable for nearest-neighbor
-                    'views': 1 + len(more_views),
-                    'track_id': track_id,
-                    'size_mm': [round(s, 1) for s in size_mm[:2]] if size_mm else None,
-                    'color': color,  # LEGO colour name, or None if the light is not known
-                    'color_margin': color_margin,  # 0: tied with another colour, 1: certain
-                    'timestamp': time.time()
-                }
-            else:
-                # No reference database, use generic class name
-                prediction = {
-                    'class_id': 0,
-                    'class_name': "Unknown",
-                    'confidence': 0.0,
-                    'probabilities': [],
-                    'views': 1 + len(more_views),
-                    'track_id': track_id,
-                    'size_mm': [round(s, 1) for s in size_mm[:2]] if size_mm else None,
-                    'color': color,  # LEGO colour name, or None if the light is not known
-                    'color_margin': color_margin,  # 0: tied with another colour, 1: certain
-                    'timestamp': time.time()
-                }
+            ranked = self._rank_parts(embedding, size_mm)
+            part, confidence = ranked[0] if ranked else ("Unknown", 0.0)
+            prediction = {
+                'class_name': part,
+                'confidence': confidence,
+                'alternatives': [p for p, chance in ranked[1:] if chance >= WORTH_NAMING],  # what else it could be
+                'views': 1 + len(more_views),
+                'track_id': track_id,
+                'size_mm': [round(s, 1) for s in size_mm[:2]] if size_mm else None,
+                'color': color,  # LEGO colour name, or None if the light is not known
+                'color_margin': color_margin,  # 0: tied with another colour, 1: certain
+                'timestamp': time.time()
+            }
 
             self.state.current_prediction = prediction
             self.state.predictions.append(prediction)

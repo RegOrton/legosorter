@@ -50,7 +50,7 @@ def thin(names, limit):
     return [names[i] for i in np.linspace(0, len(names) - 1, limit).astype(int)]
 
 
-def extract(archive, out, parts, train_limit=150, test_limit=40):
+def extract(archive, out, parts, train_limit=400, test_limit=40):
     counts = {}
     with zipfile.ZipFile(archive) as z:
         by_part = defaultdict(list)

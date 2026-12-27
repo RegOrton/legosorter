@@ -8,7 +8,7 @@ export default function SettingsPage() {
 
     // Training settings
     const [dataset, setDataset] = useState<"ldraw" | "ldview" | "rebrickable">("ldview");
-    const [epochs, setEpochs] = useState(10);
+    const [epochs, setEpochs] = useState(30);
     const [batchSize, setBatchSize] = useState(48);
     const [parts, setParts] = useState("");
     const [frameWidthMm, setFrameWidthMm] = useState<number | null>(null);
@@ -427,8 +427,8 @@ export default function SettingsPage() {
                                             className="w-4 h-4"
                                         />
                                         <div className="flex-1">
-                                            <div className="text-sm font-medium text-zinc-200">LDView Renders</div>
-                                            <div className="text-xs text-zinc-500">Recommended. Renders of every side, plus real photos if installed</div>
+                                            <div className="text-sm font-medium text-zinc-200">Drawings and Photos</div>
+                                            <div className="text-xs text-zinc-500">Recommended. Ray-traced drawings of bricks on a belt, plus real photos if installed</div>
                                         </div>
                                     </label>
 

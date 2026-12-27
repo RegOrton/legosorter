@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 const API_URL = "http://localhost:8000";
 
 type Part = { part: string; name: string | null; color: string | null; count: number; unsure: number; boxes: { box: number; count: number }[] };
-type Item = { id: number; box: number; part: string; name: string | null; color: string | null; unsure: number; confidence: number; has_image: number };
+type Item = { id: number; box: number; part: string; name: string | null; color: string | null; unsure: number; confidence: number; alternatives: string[]; has_image: number };
 type Box = { id: number; count: number; capacity: number; status: string };
 type Plan = { boxes: { box: number; items: Item[] }[]; missing: Record<string, number> };
 type Sorting = {
@@ -262,6 +262,9 @@ export default function InventoryPage() {
                                             {item.unsure && item.part !== "Unknown" ? (
                                                 <button className={quiet} onClick={() => act(() => call(`/inventory/items/${item.id}/correct`, 'POST', { part: item.part }))}>Right</button>
                                             ) : null}
+                                            {item.unsure ? item.alternatives.map((part) => (
+                                                <button key={part} className={quiet} title={`Record this brick as ${part}`} onClick={() => act(() => call(`/inventory/items/${item.id}/correct`, 'POST', { part }))}>{part}</button>
+                                            )) : null}
                                             <button className={quiet} onClick={() => correct(item)}>Correct</button>
                                             <button className={quiet} onClick={() => take([item.id])}>Take</button>
                                         </div>

@@ -10,6 +10,7 @@ its part or colour keeps what it was first recorded as in `seen_as` and `seen_co
 
 import itertools
 import logging
+import math
 import re
 import sqlite3
 import threading
@@ -44,7 +45,9 @@ CREATE TABLE IF NOT EXISTS items (
     added_at TEXT NOT NULL,
     removed_at TEXT,
     color TEXT,
-    seen_color TEXT
+    seen_color TEXT,
+    alternatives TEXT,
+    checked INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS items_present_by_part ON items (part_id) WHERE removed_at IS NULL;
 CREATE INDEX IF NOT EXISTS items_present_by_box ON items (box_id) WHERE removed_at IS NULL;
@@ -96,11 +99,12 @@ class Inventory:
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA foreign_keys = ON")
         self._db.executescript(SCHEMA)
-        with self._change() as db:  # records from before colours were known
+        with self._change() as db:  # records made by earlier versions
             columns = {row["name"] for row in db.execute("PRAGMA table_info(items)")}
-            for column in ("color", "seen_color"):
+            for column, kind in (("color", "TEXT"), ("seen_color", "TEXT"), ("alternatives", "TEXT"),
+                                 ("checked", "INTEGER NOT NULL DEFAULT 0")):
                 if column not in columns:
-                    db.execute(f"ALTER TABLE items ADD COLUMN {column} TEXT")
+                    db.execute(f"ALTER TABLE items ADD COLUMN {column} {kind}")
 
     def close(self):
         with self._lock:
@@ -144,7 +148,7 @@ class Inventory:
     def _count(self, db, box):
         return db.execute("SELECT COUNT(*) FROM items WHERE box_id = ? AND removed_at IS NULL", (box,)).fetchone()[0]
 
-    def add(self, part, confidence=1.0, unsure=False, image=None, color=None):
+    def add(self, part, confidence=1.0, unsure=False, image=None, color=None, alternatives=()):
         """
         Record a brick in the box being filled.
 
@@ -156,8 +160,10 @@ class Inventory:
             self._add_part(db, part)
             box = self._box_to_fill(db)
             item = db.execute("""INSERT INTO items (box_id, part_id, seen_as, confidence, unsure, image, added_at,
-                                                    color, seen_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                              (box, part, part, confidence, bool(unsure), image, _now(), color, color)).lastrowid
+                                                    color, seen_color, alternatives)
+                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                              (box, part, part, confidence, bool(unsure), image, _now(), color, color,
+                               " ".join(alternatives))).lastrowid
             capacity = db.execute("SELECT capacity FROM boxes WHERE id = ?", (box,)).fetchone()[0]
             full = self._count(db, box) >= capacity
             next_box = box
@@ -224,10 +230,14 @@ class Inventory:
                 args.append(value)
         if unsure:
             where += " AND items.unsure"
-        return self._rows(f"""SELECT items.id, items.box_id AS box, items.part_id AS part, parts.name, items.color, items.seen_as,
+        rows = self._rows(f"""SELECT items.id, items.box_id AS box, items.part_id AS part, parts.name, items.color, items.seen_as,
+                                     items.alternatives,
                                      items.confidence, items.unsure, items.added_at, items.image IS NOT NULL AS has_image
                               FROM items JOIN parts ON parts.id = items.part_id
                               WHERE items.removed_at IS NULL {where} ORDER BY items.id DESC LIMIT ?""", *args, limit)
+        for row in rows:
+            row["alternatives"] = (row["alternatives"] or "").split()
+        return rows
 
     def image(self, item):
         """JPEG picture of a brick, or None."""
@@ -313,8 +323,20 @@ class Inventory:
         """
         with self._change() as db:
             self._add_part(db, part)
-            return db.execute("UPDATE items SET part_id = ?, color = IFNULL(?, color), unsure = 0 WHERE id = ?",
+            return db.execute("UPDATE items SET part_id = ?, color = IFNULL(?, color), unsure = 0, checked = 1 WHERE id = ?",
                               (part, color, item)).rowcount > 0
+
+    def part_weights(self):
+        """
+        What the bricks checked by a person say about which parts to expect, as {part: weight}.
+
+        Some parts look the same from above, such as a 2x4 and a 1x4 brick on their sides. Among those, the part that
+        turned up more often is the better guess. The weight is a logarithm: a part confirmed 20 times or more counts
+        as five times as likely as one never confirmed.
+        """
+        rows = self._rows("SELECT part_id, COUNT(*) AS count FROM items WHERE checked AND part_id != ? GROUP BY part_id",
+                          UNKNOWN)
+        return {r["part_id"]: math.log(min(1 + r["count"] / 5, 5)) for r in rows}
 
     def back_up(self, path=None):
         """Copy the records to another file, by default next to the original."""
@@ -345,7 +367,8 @@ class Sorter:
         unsure = part == UNKNOWN or confidence < self.min_confidence or bool(
             color and prediction["color_margin"] < MIN_COLOR_MARGIN) or bool(
             prediction and prediction.get("touching", 1) > 1)  # were they really two?
-        result = self.inventory.add(part, confidence, unsure, jpeg, color)
+        result = self.inventory.add(part, confidence, unsure, jpeg, color,
+                                    prediction.get("alternatives", ()) if prediction else ())
         self.added += 1
         if result["box_full"]:
             self.box_changes.append({"full": result["box"], "next": result["next_box"]})
