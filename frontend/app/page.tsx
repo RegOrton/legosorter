@@ -677,6 +677,7 @@ export default function Home() {
                         </td>
                         <td className="p-2">
                           <span className="font-mono text-white font-bold">{entry.part_id}</span>
+                          {entry.color && <span className="block text-zinc-400">{entry.color}</span>}
                         </td>
                         <td className="p-2 text-right">
                           <span className={`font-mono font-bold ${entry.confidence > 0.7 ? 'text-emerald-400' : entry.confidence > 0.5 ? 'text-yellow-400' : 'text-red-400'}`}>

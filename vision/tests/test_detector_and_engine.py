@@ -217,7 +217,6 @@ def test_video_file_camera_loops(sandbox, tmp_path):
     cam.release()
 
 
-@known_defect("webcam_client ignores WEBCAM_SERVER_URL")
 def test_webcam_url_comes_from_the_environment(sandbox, monkeypatch):
     client, tried = sandbox.load("webcam_client"), []
     monkeypatch.setenv("WEBCAM_SERVER_URL", "http://camera.test:9")

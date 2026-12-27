@@ -4,7 +4,7 @@ import io
 import numpy as np
 import pytest
 import torch
-from conftest import CENTRED, blank, known_defect, with_boxes
+from conftest import CENTRED, blank, with_boxes
 from fastapi.testclient import TestClient
 
 
@@ -43,9 +43,13 @@ def test_read_endpoints(client, path):
     assert client.get(path).status_code == 200
 
 
-@known_defect("/inference/history reads a field that does not exist")
-def test_history_endpoint(client):
-    assert client.get("/inference/history").status_code == 200
+def test_history_shows_the_latest_bricks(sandbox, client):
+    assert client.get("/inference/history").json() == {"history": []}
+    engine = sandbox.load("inference").get_inference_engine()
+    for _ in range(35):
+        engine._run_classifier(with_boxes(CENTRED))
+    history = client.get("/inference/history").json()["history"]
+    assert len(history) == 30 and history[0]["part_id"] == "Unknown" and history[0]["thumbnail"]
 
 
 def test_start_calibrate_classify_stop(sandbox, api, client):

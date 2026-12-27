@@ -475,7 +475,7 @@ def get_classification_history():
     engine = get_inference_engine()
 
     return {
-        "history": engine.state.classification_history
+        "history": list(engine.state.history)
     }
 
 @app.post("/inference/classify_now")

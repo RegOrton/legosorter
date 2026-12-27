@@ -13,6 +13,8 @@ Usage:
     cap.release()
 """
 
+import os
+
 import cv2
 import numpy as np
 import requests
@@ -143,19 +145,20 @@ class WebcamClient:
         return False
 
 
-def create_webcam_capture(use_http: bool = True, server_url: str = "http://host.docker.internal:5000") -> object:
+def create_webcam_capture(use_http: bool = True, server_url: Optional[str] = None) -> object:
     """
     Factory function to create a webcam capture object.
     
     Args:
         use_http: If True, use WebcamClient; if False, use cv2.VideoCapture(0)
-        server_url: URL of the webcam server (only used if use_http=True)
+        server_url: URL of the webcam server (only used if use_http=True). Default: the environment variable
+            WEBCAM_SERVER_URL, else port 5000 of the computer that runs Docker
     
     Returns:
         WebcamClient or cv2.VideoCapture object
     """
     if use_http:
-        return WebcamClient(server_url)
+        return WebcamClient(server_url or os.environ.get("WEBCAM_SERVER_URL") or "http://host.docker.internal:5000")
     else:
         return cv2.VideoCapture(0)
 

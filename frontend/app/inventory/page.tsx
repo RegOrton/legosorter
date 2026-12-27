@@ -203,6 +203,35 @@ export default function InventoryPage() {
                     </section>
                 </div>
 
+                {view && (
+                    <section className={card}>
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="font-bold">{view.title}</h3>
+                            <button className={quiet} onClick={() => setView(null)}>Close</button>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
+                            {items.map((item) => (
+                                <div key={item.id} className={`bg-zinc-950 rounded-lg border overflow-hidden ${item.unsure ? 'border-amber-500/60' : 'border-zinc-800'}`}>
+                                    <Picture item={item} />
+                                    <div className="p-2 text-xs space-y-2">
+                                        <div><b className="font-mono">{item.part}</b> {item.color} in box {item.box}{item.unsure ? <span className="text-amber-300"> unsure</span> : null}</div>
+                                        <div className="flex flex-wrap gap-1">
+                                            {item.unsure && item.part !== "Unknown" ? (
+                                                <button className={quiet} onClick={() => act(() => call(`/inventory/items/${item.id}/correct`, 'POST', { part: item.part }))}>Right</button>
+                                            ) : null}
+                                            {item.unsure ? item.alternatives.map((part) => (
+                                                <button key={part} className={quiet} title={`Record this brick as ${part}`} onClick={() => act(() => call(`/inventory/items/${item.id}/correct`, 'POST', { part }))}>{part}</button>
+                                            )) : null}
+                                            <button className={quiet} onClick={() => correct(item)}>Correct</button>
+                                            <button className={quiet} onClick={() => take([item.id])}>Take</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                )}
+
                 <section className={card}>
                     <div className="flex flex-wrap justify-between items-end gap-4 mb-4">
                         <div>
@@ -245,35 +274,6 @@ export default function InventoryPage() {
                         <p className="text-sm text-zinc-400">{text ? "Nothing in stock matches." : "Nothing in stock yet."}</p>
                     )}
                 </section>
-
-                {view && (
-                    <section className={card}>
-                        <div className="flex justify-between items-center mb-4">
-                            <h3 className="font-bold">{view.title}</h3>
-                            <button className={quiet} onClick={() => setView(null)}>Close</button>
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
-                            {items.map((item) => (
-                                <div key={item.id} className={`bg-zinc-950 rounded-lg border overflow-hidden ${item.unsure ? 'border-amber-500/60' : 'border-zinc-800'}`}>
-                                    <Picture item={item} />
-                                    <div className="p-2 text-xs space-y-2">
-                                        <div><b className="font-mono">{item.part}</b> {item.color} in box {item.box}{item.unsure ? <span className="text-amber-300"> unsure</span> : null}</div>
-                                        <div className="flex flex-wrap gap-1">
-                                            {item.unsure && item.part !== "Unknown" ? (
-                                                <button className={quiet} onClick={() => act(() => call(`/inventory/items/${item.id}/correct`, 'POST', { part: item.part }))}>Right</button>
-                                            ) : null}
-                                            {item.unsure ? item.alternatives.map((part) => (
-                                                <button key={part} className={quiet} title={`Record this brick as ${part}`} onClick={() => act(() => call(`/inventory/items/${item.id}/correct`, 'POST', { part }))}>{part}</button>
-                                            )) : null}
-                                            <button className={quiet} onClick={() => correct(item)}>Correct</button>
-                                            <button className={quiet} onClick={() => take([item.id])}>Take</button>
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </section>
-                )}
 
                 <section className={card}>
                     <h3 className="font-bold mb-4">Boxes</h3>

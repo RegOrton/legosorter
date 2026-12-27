@@ -17,6 +17,7 @@ from settings_manager import get_settings_manager
 import cv2
 import numpy as np
 from pathlib import Path
+import base64
 import logging
 import threading
 import time
@@ -70,6 +71,7 @@ class InferenceState:
     def __init__(self):
         self.is_running = False
         self.predictions = []  # List of recent predictions
+        self.history = deque(maxlen=30)  # the latest bricks with their pictures, for the dashboard
         self.current_prediction = None  # Latest prediction
         self.fps = 0.0
         self.frame_count = 0
@@ -558,6 +560,9 @@ class InferenceEngine:
 
             self.state.current_prediction = prediction
             self.state.predictions.append(prediction)
+            _, jpeg = cv2.imencode('.jpg', cv2.resize(image, (96, 96), interpolation=cv2.INTER_AREA))
+            self.state.history.append({'part_id': part, 'color': color, 'confidence': confidence,
+                                       'thumbnail': base64.b64encode(jpeg).decode()})
             
             # Keep only last 100 predictions
             if len(self.state.predictions) > 100:
