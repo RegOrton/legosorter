@@ -343,7 +343,8 @@ class Sorter:
         confidence = prediction["confidence"] if prediction else 0.0
         color = prediction.get("color") if prediction else None
         unsure = part == UNKNOWN or confidence < self.min_confidence or bool(
-            color and prediction["color_margin"] < MIN_COLOR_MARGIN)
+            color and prediction["color_margin"] < MIN_COLOR_MARGIN) or bool(
+            prediction and prediction.get("touching", 1) > 1)  # were they really two?
         result = self.inventory.add(part, confidence, unsure, jpeg, color)
         self.added += 1
         if result["box_full"]:

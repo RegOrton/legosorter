@@ -228,7 +228,7 @@ export default function Home() {
 
                 if (bbox.classified) {
                   strokeColor = '#10b981'; // emerald - done
-                  labelText = 'CLASSIFIED';
+                  labelText = bbox.bricks > 1 ? `${bbox.bricks} BRICKS` : 'CLASSIFIED';
                   labelBg = '#10b981';
                 } else if (!bbox.touches_edge && bbox.track_id !== undefined) {
                   strokeColor = '#3b82f6'; // blue - being followed

@@ -8,7 +8,7 @@ two pictures taken far apart on the belt: the camera sees a different side each 
 import cv2
 import numpy as np
 
-from brick_size import find_outline
+from brick_size import find_outline, rectangle
 
 
 def crop_brick(frame, box, fill=0.85):
@@ -26,28 +26,27 @@ def crop_brick(frame, box, fill=0.85):
     return crop.copy()
 
 
-class Track:
-    """One brick, from entering the view to leaving it."""
+class Views:
+    """What was seen of one brick."""
 
-    def __init__(self, track_id, box, velocity):
+    def __init__(self, track_id):
         self.id = track_id
-        self.box = box
-        self.center = np.array([box['center_x'], box['center_y']], float)
-        self.origin = self.center
-        self.velocity = np.array(velocity, float)
-        self.hits = 1
-        self.missed = 0
-        self.still_frames = 1
-        self.still_since = self.center  # where it was when it last moved
-        self.classified = False
         self.first_view = None  # (center, crop)
         self.last_view = None
         self.sizes = []  # ((long side, short side) in pixels, (x, y) where it was), one per frame
         self.colors = []  # Lab colour in each frame in which it could be measured
         self.cut_off_view = None  # (area, crop, colour); only used if the brick is never fully visible
 
-    def predicted(self):
-        return self.center + self.velocity * (self.missed + 1)
+    def add(self, center, crop, size=None, color=None):
+        """Add a frame in which the brick is fully visible."""
+        view = (np.array(center, float), crop)
+        if self.first_view is None:
+            self.first_view = view
+        self.last_view = view
+        if size is not None:
+            self.sizes.append((size, tuple(center)))
+        if color is not None:
+            self.colors.append(color)
 
     def separation(self):
         """How far apart the two views were taken, in pixels."""
@@ -68,6 +67,52 @@ class Track:
         if self.separation() >= min_separation:
             return [self.first_view[1], self.last_view[1]]
         return [self.last_view[1]]
+
+
+class Track(Views):
+    """One brick, or several that touch each other, from entering the view to leaving it."""
+
+    def __init__(self, track_id, box, velocity):
+        super().__init__(track_id)
+        self.box = box
+        self.center = np.array([box['center_x'], box['center_y']], float)
+        self.origin = self.center
+        self.velocity = np.array(velocity, float)
+        self.hits = 1
+        self.missed = 0
+        self.still_frames = 1
+        self.still_since = self.center  # where it was when it last moved
+        self.classified = False
+        self.clean_frames = 0  # frames in which it was fully visible
+        self.splits = {}  # number of bricks: [one list of (center, crop, size, colour) per frame]
+
+    def predicted(self):
+        return self.center + self.velocity * (self.missed + 1)
+
+    def brick_count(self):
+        """How many bricks this is. More than one only if most frames say so."""
+        if 2 * sum(len(frames) for frames in self.splits.values()) <= self.clean_frames:
+            return 1
+        return max(self.splits, key=lambda n: len(self.splits[n]))
+
+    def bricks(self):
+        """What was seen of each brick: a list of Views, with only this track if it is a single brick."""
+        count = self.brick_count()
+        if count == 1:
+            return [self]
+        bricks, places = [Views(self.id) for _ in range(count)], None
+        for parts in self.splits[count]:
+            centers = np.array([p[0] for p in parts], float)
+            offsets = centers - centers.mean(axis=0)
+            if places is None:
+                places = offsets
+            # Bricks that touch travel together, so each keeps its place in the group
+            distance = np.linalg.norm(offsets[:, None] - places[None], axis=2)
+            for _ in range(count):
+                part, brick = np.unravel_index(distance.argmin(), distance.shape)
+                bricks[brick].add(*parts[part])
+                distance[part], distance[:, brick] = np.inf, np.inf
+        return bricks
 
 
 class BrickTracker:
@@ -93,7 +138,8 @@ class BrickTracker:
         self.still_tolerance = still_tolerance
         self.min_travel = min_travel
         self.crop_after_classifying = False  # photo capture wants good crops along the whole path
-        self.measure_color = lambda frame, outline: None  # set by the engine
+        self.measure_color = lambda frame, outline: None  # these two are set by the engine
+        self.separate = lambda frame, outline: []  # see brick_splitter.separate
         self.reset()
 
     def reset(self):
@@ -103,8 +149,8 @@ class BrickTracker:
 
     def update(self, boxes, frame, belt_box=None):
         """
-        Advance by one frame. Adds 'track_id', 'is_stable', 'stability_counter' and
-        'classified' to each box.
+        Advance by one frame. Adds 'track_id', 'is_stable', 'stability_counter',
+        'classified' and 'bricks' (how many touch each other there) to each box.
 
         Args:
             boxes: Detections from BackgroundDiffDetector.detect
@@ -148,6 +194,7 @@ class BrickTracker:
                 ready.append(track)
             if track.missed == 0:
                 track.box['classified'] = track.classified
+                track.box['bricks'] = track.brick_count()
             if not gone:
                 alive.append(track)
         self.tracks = alive
@@ -194,15 +241,13 @@ class BrickTracker:
             if track.first_view is None and (track.cut_off_view is None or box['area'] > track.cut_off_view[0]):
                 track.cut_off_view = (box['area'], crop, self.measure_color(frame, outline[1]) if outline else None)
             return
-        view = (track.center.copy(), crop)
-        if track.first_view is None:
-            track.first_view = view
-        track.last_view = view
-        if outline:
-            track.sizes.append((outline[0], (box['center_x'], box['center_y'])))
-            color = self.measure_color(frame, outline[1])
-            if color is not None:
-                track.colors.append(color)
+        track.add(track.center, crop, outline and outline[0], outline and self.measure_color(frame, outline[1]))
+        track.clean_frames += 1
+        parts = self.separate(frame, outline[1]) if outline else []
+        if parts:
+            track.splits.setdefault(len(parts), []).append([
+                ((b['x'] + b['width'] / 2, b['y'] + b['height'] / 2), crop_brick(picture, b),
+                 rectangle(b['shape'][0].astype(np.float32)), self.measure_color(picture, b)) for picture, b in parts])
 
     def _ready(self, track, gone, width):
         if track.hits < self.min_hits:

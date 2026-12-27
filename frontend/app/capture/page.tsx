@@ -97,7 +97,7 @@ export default function CapturePage() {
                         </label>
                         {message && <p className="mt-4 text-sm text-amber-300">{message}</p>}
                         {active && status!.skipped > 0 && (
-                            <p className="mt-4 text-sm text-amber-300">{status!.skipped} bricks were never fully in view and were skipped.</p>
+                            <p className="mt-4 text-sm text-amber-300">{status!.skipped} bricks were skipped: never fully in view, or touching another.</p>
                         )}
                         {status?.recent.length ? !status.in_training_parts && (
                             <p className="mt-4 text-sm text-amber-300">{status.part} is not in your list of parts to learn. Add it in Settings.</p>

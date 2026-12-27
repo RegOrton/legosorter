@@ -10,7 +10,8 @@ import torchvision.transforms as transforms
 from model import LegoEmbeddingNet
 from background_diff_detector import BackgroundDiffDetector
 import brick_color
-from brick_size import FIELD_OF_VIEW, BeltCamera, find_outline, size_scores
+import brick_splitter
+from brick_size import FIELD_OF_VIEW, BeltCamera, find_outline, rectangle, size_scores
 from brick_tracker import BrickTracker, crop_brick
 from settings_manager import get_settings_manager
 import cv2
@@ -159,6 +160,7 @@ class InferenceEngine:
         self.white_brick = settings_manager.get("white_brick")
         self._light = None  # (background, white_brick, BeltLight) it was made for
         self.tracker.measure_color = self._measure_color
+        self.tracker.separate = self._separate
 
     def reload_if_changed(self, model_path, reference_db_path):
         """
@@ -331,6 +333,13 @@ class InferenceEngine:
         light = self.belt_light
         return brick_color.measure(frame, light, outline) if light and light.background.shape == frame.shape else None
 
+    def _separate(self, frame, outline):
+        """Pictures of the bricks in an outline if several touch each other, else an empty list."""
+        light = self.belt_light
+        if light is None or light.background.shape != frame.shape:
+            return []
+        return brick_splitter.separate(frame, light.background, outline)
+
     def calibrate_color(self, frames):
         """
         Learn the light from a white brick, for a belt that is not white.
@@ -410,8 +419,16 @@ class InferenceEngine:
         return sorter
 
     def _classify_track(self, track, frame_shape):
+        """Classify a track: usually one brick, more if several touch each other."""
+        bricks = track.bricks()
+        for brick in bricks:
+            self._classify_brick(brick, len(bricks), frame_shape)
+
+    def _classify_brick(self, track, touching, frame_shape):
         first, *others = track.views(self.tracker.view_separation * frame_shape[1])
         ok = self._run_classifier(first, others, track.id, self._size_mm(track.sizes, frame_shape), track.best_colors())
+        if ok and self.state.current_prediction:
+            self.state.current_prediction['touching'] = touching  # how many bricks were in contact, itself included
         if ok and track.first_view is None and self.state.current_prediction['color']:
             # Only part of the brick was ever in view: 27 of 45 such colours were right on real belt videos
             self.state.current_prediction['color_margin'] = 0.0
@@ -576,6 +593,11 @@ class InferenceEngine:
         cx, cy = frame.shape[1] / 2, frame.shape[0] / 2
         box = min(bounding_boxes, key=lambda b: (b['center_x'] - cx) ** 2 + (b['center_y'] - cy) ** 2)
         outline = find_outline(frame, box)
+        parts = self._separate(frame, outline[1]) if outline else []
+        if parts:  # of several that touch, take the one nearest the centre
+            frame, part = min(parts, key=lambda p: (p[1]['x'] + p[1]['width'] / 2 - cx) ** 2 +
+                                                   (p[1]['y'] + p[1]['height'] / 2 - cy) ** 2)
+            outline = rectangle(part['shape'][0].astype(np.float32)), part
         size_mm = self._size_mm([(outline[0], (box['center_x'], box['center_y']))], frame.shape) if outline else None
         color = self._measure_color(frame, outline[1]) if outline else None
         return self._run_classifier(crop_brick(frame, outline[1] if outline else box), track_id=box.get('track_id'),

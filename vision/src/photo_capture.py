@@ -118,8 +118,8 @@ class PhotoCapture:
         # `classified` means the engine would have counted this as a brick, not as flicker
         if not track.classified:
             return
-        if not taken:
-            self.skipped += 1  # never fully visible
+        if not taken or track.brick_count() > 1:
+            self.skipped += 1  # never fully visible, or several bricks in one picture
             return
         number = self.saved
         split = "test" if self.test_only or number % TEST_EVERY == TEST_EVERY - 1 else "train"

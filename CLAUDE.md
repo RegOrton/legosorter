@@ -214,6 +214,9 @@ In AUTO mode the engine follows every brick across the view (`brick_tracker.py`)
 - **Two views**: the first and latest fully visible crops are combined once the brick has moved 35% of the frame width. The camera sees a different side at each place. If that never happens, one view is used.
 - **Stopped belt**: a centred brick that has been still for 8 frames is classified where it is.
 - **Missed detections**: a brick can vanish for up to 8 frames without being counted again.
+- **Touching bricks**: they are followed as one, but classified and recorded separately (`brick_splitter.py`), if most frames show several. It cuts between the notches where two shapes meet, more readily if the two sides differ in colour. Each brick is recorded as unsure, so that the pictures get a look.
+  - On pictures of two real bricks pushed together, 36 of 39 were separated in a single frame (39 pairs not used for tuning), but only 10 of 25 pairs of gears and wheels. In 13 whole belt videos (191 passes) no single brick was cut in two, and both real pairs of touching bricks were separated. Two pairs of small black, yellow or grey parts were not.
+  - Not separated: bricks lying flush so that they form one plain rectangle, bricks of one colour end to end, about one in five groups of three, bricks on top of each other, bricks at the edge of the belt that are never fully visible.
 
 `auto_state` in `/inference/status` summarises the tracks:
 
@@ -289,6 +292,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`brick_tracker.py`** - Follows each brick across the view, so it is classified once, from two angles where possible
 - **`brick_size.py`** - Measures a brick and compares it with the sizes each part can have
 - **`brick_color.py`** - Names a brick's colour whatever the light, and understands colour words
+- **`brick_splitter.py`** - Tells bricks that touch each other apart
 - **`background_diff_detector.py`** - Background subtraction detector for object detection with calibration persistence
 - **`preprocessor.py`** - Image preprocessing utilities
 - **`ingest_rebrickable.py`** - Downloads LEGO part images from Rebrickable API
