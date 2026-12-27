@@ -137,6 +137,13 @@ def test_both_bricks_are_recorded_with_their_own_colour(sandbox, engine, tmp_pat
     stock.close()
 
 
+def test_touching_bricks_at_the_edge_of_the_belt_are_separated(engine):
+    engine.detector.belt_region = (0, 0.2, 1, 1)  # hides 96 pixels at the top
+    run_past(engine, [((250, 125), (150, 70), 0), ((366, 170), (150, 70), 60)], (RED, BLUE))
+    assert [p["touching"] for p in engine.state.predictions] == [2, 2]
+    assert {p["color"] for p in engine.state.predictions} == {"Red", "Blue"}
+
+
 def test_the_manual_button_takes_the_brick_nearest_the_centre(engine):
     engine.set_mode("manual")
     engine.trigger()
@@ -147,7 +154,7 @@ def test_the_manual_button_takes_the_brick_nearest_the_centre(engine):
 def test_a_few_mistaken_frames_do_not_split_a_brick(sandbox):
     track = sandbox.load("brick_tracker").Track(1, {"center_x": 0, "center_y": 0}, (0, 0))
     part = ((0, 0), None, (2, 1), None)
-    track.clean_frames, track.splits = 10, {2: [[part, part]] * 5}
+    track.frames, track.splits = 10, {2: [[part, part]] * 5}
     assert track.brick_count() == 1 and track.bricks() == [track]
     track.splits = {2: [[part, part]] * 4, 3: [[part] * 3] * 2}
     assert track.brick_count() == 2 and len(track.bricks()) == 2
@@ -155,7 +162,7 @@ def test_a_few_mistaken_frames_do_not_split_a_brick(sandbox):
 
 def test_views_of_two_bricks_are_not_mixed_up(sandbox):
     track = sandbox.load("brick_tracker").Track(1, {"center_x": 0, "center_y": 0}, (0, 0))
-    track.clean_frames = 6
+    track.frames = 6
     # One above the other: which comes first from left to right changes from frame to frame
     track.splits = {2: [sorted([((x + w, 0), "top", (9, 1), None), ((x, 50), "bottom", (5, 1), None)], key=lambda p: p[0][0])
                         for x, w in zip(range(0, 600, 100), (2, -2) * 3)]}

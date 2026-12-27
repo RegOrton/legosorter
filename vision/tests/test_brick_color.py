@@ -99,12 +99,13 @@ def test_a_passing_brick_gets_its_colour(engine, color):
 
 
 def test_a_brick_at_the_edge_of_the_belt_gets_its_colour(engine, color):
-    """It is never fully visible, so the best cut-off view has to do, and the colour counts as doubtful."""
+    """It is never fully visible, but most of it is, all along its way."""
     for x in range(20, 480, 20):
         engine._process_frame(photo(color, "Red", box=(x, 0, 140, 60)))
     for _ in range(12):
         engine._process_frame(photo(color))
-    assert engine.state.error is None and [(p["color"], p["color_margin"]) for p in engine.state.predictions] == [("Red", 0)]
+    assert engine.state.error is None and [p["color"] for p in engine.state.predictions] == ["Red"]
+    assert engine.state.predictions[0]["color_margin"] > 0.2
 
 
 def test_the_manual_button_gives_the_colour_too(engine, color):

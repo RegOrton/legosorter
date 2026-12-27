@@ -242,3 +242,76 @@ def test_mock_conveyor_video_is_classified_once_per_pass(engine):
         frames.append(frame)
     assert len(frames) == 150
     assert feed(engine, (frames + [blank()] * 12) * 2) == 2
+
+
+def test_the_picture_of_a_cut_off_brick_is_the_one_from_mid_way(sandbox):
+    """Not the largest: that can be a flash of light over the whole belt, or show two sides cut off."""
+    track = sandbox.load("brick_tracker").Track(1, {"center_x": 0, "center_y": 0}, (0, 0), middle=(320, 240))
+    for x, name, sides in ((600, "entering", 2), (500, "right", 1), (330, "middle", 1), (300, "flash", 3), (100, "left", 1), (20, "leaving", 2)):
+        track.cut_off.add_frame(((x, 30), name, (10, 5), np.full(3, float(x))), [], sides)
+    assert track.best is track.cut_off and track.best.views(1) == ["middle"]
+    assert track.best.sizes == [] and {c[0] for c in track.best.colors} == {500, 330, 100}
+    assert not track.barely_seen
+    track.add_frame(((200, 200), "whole", (10, 5), None), [])
+    assert track.best is track and track.best.views(1) == ["whole"]
+
+
+def test_a_glimpse_counts_as_barely_seen(sandbox):
+    track = sandbox.load("brick_tracker").Track(1, {"center_x": 0, "center_y": 0}, (0, 0))
+    for _ in range(5):
+        track.cut_off.add_frame(((0, 0), "corner", None, None), [], 2)
+    assert track.barely_seen
+
+
+def box(x, y, w=100, h=60):
+    return {"x": x, "y": y, "width": w, "height": h, "center_x": x + w // 2, "center_y": y + h // 2, "area": w * h}
+
+
+def follow(sandbox, frames):
+    """Number of bricks counted. `frames` is a list of (boxes, steps since the frame before)."""
+    tracker = sandbox.load("brick_tracker").BrickTracker()
+    picture = blank()
+    ready = [t for boxes, steps in frames + [([], 1)] * 12 for t in tracker.update(boxes, picture, None, steps)]
+    return len(ready)
+
+
+def test_a_flash_of_light_does_not_count_a_brick_twice(sandbox):
+    """As a brick comes in, the camera's exposure can light up that side of the belt for a frame."""
+    way = [([box(x, 400, min(100, 640 - x), 60)], 1) for x in range(600, -20, -20)]
+    way[3] = ([box(520, 0, 120, 480)], 1)
+    assert follow(sandbox, way) == 1
+
+
+@pytest.mark.parametrize("delay", [5, 10, 14])
+def test_a_delay_does_not_count_a_brick_twice(sandbox, delay):
+    first = [([box(x, 200)], 1) for x in range(540, -20, -20)]
+    second = [x for x in range(540, -20, -20)]
+    second = [([box(x, 200)], 1) for x in second[:8]] + [([box(second[7] - 20 * delay, 200)], delay)] + [
+        ([box(x, 200)], 1) for x in range(second[7] - 20 * delay - 20, -20, -20)]
+    assert follow(sandbox, first + [([], 1)] * 12 + second) == 2
+
+
+def test_light_flickering_at_the_edge_is_not_a_brick(sandbox):
+    way = [([box(x, 200)], 1) for x in range(540, -20, -20)]
+    flicker = [([box(0, y, 20, 80)] if i % 2 else [], 1) for i, y in enumerate(range(20, 340, 20))]
+    assert follow(sandbox, way + [([], 1)] * 12 + flicker) == 1
+
+
+def test_bits_of_a_counted_brick_are_not_new_bricks(sandbox):
+    whole = [([box(x, 200, 160, 80)], 1) for x in range(480, 200, -20)]
+    with_stud = [([box(x, 200, 160, 80), box(x + 5, 210, 30, 30)], 1) for x in range(200, 100, -20)]
+    apart = [([box(x, 200, 80, 80), box(x + 82, 200, 78, 80)], 1) for x in range(100, -20, -20)]
+    assert follow(sandbox, whole + with_stud + apart) == 1
+    another = [([box(x, 200, 160, 80)] + ([box(x + 240, 200)] if x < 300 else []), 1) for x in range(480, -20, -20)]
+    assert follow(sandbox, another + [([box(x, 200)], 1) for x in range(220, -20, -20)]) == 2
+
+
+def test_the_engine_measures_delays(sandbox, monkeypatch):
+    inference = sandbox.load("inference")
+    e, now = inference.InferenceEngine(), [0.0]
+    monkeypatch.setattr(inference.time, "monotonic", lambda: now[0])
+    steps = []
+    for gap in [0.05] * 10 + [0.5, 0.05]:
+        now[0] += gap
+        steps.append(e._steps_since_last_frame())
+    assert steps[:10] == pytest.approx([1] * 10) and steps[10:] == pytest.approx([10, 1])

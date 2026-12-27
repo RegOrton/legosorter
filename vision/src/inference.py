@@ -119,6 +119,8 @@ class InferenceEngine:
 
         # FPS tracking
         self.frame_times = deque(maxlen=30)
+        self._last_frame_at = None
+        self._frame_gaps = deque(maxlen=90)  # seconds between frames
 
         # Load detector settings from settings manager
         settings_manager = get_settings_manager()
@@ -411,7 +413,7 @@ class InferenceEngine:
             sorter = self.sorter
             if sorter:
                 for track in self.tracker.tracks:
-                    if not track.classified and track.hits >= self.tracker.min_hits and track.views(0):
+                    if not track.classified and track.hits >= self.tracker.min_hits and track.best.views(0):
                         track.classified = True
                         self._classify_track(track, self._frame_shape)
                 self.sorter = None
@@ -420,18 +422,17 @@ class InferenceEngine:
 
     def _classify_track(self, track, frame_shape):
         """Classify a track: usually one brick, more if several touch each other."""
-        bricks = track.bricks()
+        bricks = track.best.bricks()
         for brick in bricks:
-            self._classify_brick(brick, len(bricks), frame_shape)
+            self._classify_brick(brick, len(bricks), track.barely_seen, frame_shape)
 
-    def _classify_brick(self, track, touching, frame_shape):
-        first, *others = track.views(self.tracker.view_separation * frame_shape[1])
-        ok = self._run_classifier(first, others, track.id, self._size_mm(track.sizes, frame_shape), track.best_colors())
+    def _classify_brick(self, brick, touching, barely_seen, frame_shape):
+        first, *others = brick.views(self.tracker.view_separation * frame_shape[1])
+        ok = self._run_classifier(first, others, brick.id, self._size_mm(brick.sizes, frame_shape), brick.colors)
         if ok and self.state.current_prediction:
             self.state.current_prediction['touching'] = touching  # how many bricks were in contact, itself included
-        if ok and track.first_view is None and self.state.current_prediction['color']:
-            # Only part of the brick was ever in view: 27 of 45 such colours were right on real belt videos
-            self.state.current_prediction['color_margin'] = 0.0
+        if ok and barely_seen and self.state.current_prediction['color']:
+            self.state.current_prediction['color_margin'] = 0.0  # such colours were often wrong on real belt videos
         if self.sorter:
             _, jpeg = cv2.imencode('.jpg', cv2.resize(first, (128, 128), interpolation=cv2.INTER_AREA))
             # A brick that could not be classified still falls into the box, so it is recorded too
@@ -603,8 +604,22 @@ class InferenceEngine:
         return self._run_classifier(crop_brick(frame, outline[1] if outline else box), track_id=box.get('track_id'),
                                     size_mm=size_mm, colors=[] if color is None else [color])
 
-    def _process_frame(self, frame):
-        """Process a single frame for inference logic."""
+    def _steps_since_last_frame(self):
+        """Time since the frame before, in units of the usual time. A video file waits, so there it is always 1."""
+        now, before = time.monotonic(), self._last_frame_at
+        self._last_frame_at = now
+        if before is None or getattr(self.camera, 'camera_type', None) == 'video_file':
+            return 1.0
+        self._frame_gaps.append(now - before)
+        return float(np.clip(self._frame_gaps[-1] / max(np.median(self._frame_gaps), 1e-3), 0.5, 60))
+
+    def _process_frame(self, frame, steps=1.0):
+        """
+        Process a single frame for inference logic.
+
+        Args:
+            steps: Result of `_steps_since_last_frame`
+        """
         try:
             self._frame_shape = frame.shape
             # Preprocess / Detect objects (ALWAYS RUN for UI feedback)
@@ -614,7 +629,7 @@ class InferenceEngine:
             self.state.frame_count += 1
 
             belt = self.detector.belt_box(frame.shape[1], frame.shape[0])
-            ready = self.tracker.update(bounding_boxes, frame, belt)
+            ready = self.tracker.update(bounding_boxes, frame, belt, steps)
 
             capture = self.capture
             if capture:
@@ -665,8 +680,9 @@ class InferenceEngine:
                     self.stop_sorting()
 
                 # Process frame
+                steps = self._steps_since_last_frame()
                 with self._sorting_lock:
-                    self._process_frame(frame)
+                    self._process_frame(frame, steps)
                 
                 # Calculate FPS
                 elapsed = time.time() - start_time

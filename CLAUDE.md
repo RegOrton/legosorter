@@ -214,9 +214,12 @@ In AUTO mode the engine follows every brick across the view (`brick_tracker.py`)
 - **Two views**: the first and latest fully visible crops are combined once the brick has moved 35% of the frame width. The camera sees a different side at each place. If that never happens, one view is used.
 - **Stopped belt**: a centred brick that has been still for 8 frames is classified where it is.
 - **Missed detections**: a brick can vanish for up to 8 frames without being counted again.
+- **Delays**: with a live camera, positions are predicted from the time between frames, so a stall does not count a brick twice. Six belt videos gave the same count at every 1st, 2nd, 3rd and 5th frame. With repeated stalls of a third of a second, 98 of 120 simulated runs were exact; at half a second, extra counts become common.
+- **New bricks come in from the side**: a box that first appears mid-belt, within another or where a group was, is not counted.
 - **Touching bricks**: they are followed as one, but classified and recorded separately (`brick_splitter.py`), if most frames show several. It cuts between the notches where two shapes meet, more readily if the two sides differ in colour. Each brick is recorded as unsure, so that the pictures get a look.
   - On pictures of two real bricks pushed together, 36 of 39 were separated in a single frame (39 pairs not used for tuning), but only 10 of 25 pairs of gears and wheels. In 13 whole belt videos (191 passes) no single brick was cut in two, and both real pairs of touching bricks were separated. Two pairs of small black, yellow or grey parts were not.
-  - Not separated: bricks lying flush so that they form one plain rectangle, bricks of one colour end to end, about one in five groups of three, bricks on top of each other, bricks at the edge of the belt that are never fully visible.
+  - Not separated: bricks lying flush so that they form one plain rectangle, bricks of one colour end to end, about one in five groups of three, bricks on top of each other.
+- **Bricks at the edge of the belt**: one that hangs over the edge is never fully visible inside `belt_region`. It is judged by the picture nearest the middle of the view, its colour by all frames, and its size is not used. Set `belt_region` as wide as the belt, because more than a third of the bricks in the real videos hung over it. On those videos 25 of 26 such bricks got the right part number, with a model that had seen some of the same bricks in training.
 
 `auto_state` in `/inference/status` summarises the tracks:
 
@@ -253,7 +256,7 @@ Names each brick's colour (`brick_color.py`, 34 solid LEGO colours). It needs no
 
 - **White belt**: works as soon as the background is calibrated.
 - **Any other belt**: put one white brick in view and use Settings > Detector > Calibrate With White Brick, or `curl -X POST "http://localhost:8000/inference/color/calibrate"`. It is the setting `white_brick`; repeat it when the lighting or camera settings change. Until then a dark belt gives no colour.
-- The colour is the median over all frames in which the brick is fully visible, taken from its rim. A brick at the edge of the belt that is never fully visible gets a colour too, but is marked unsure.
+- The colour is the median over all frames in which the brick is fully visible, taken from its rim. A brick at the edge of the belt gets a colour too, and is marked unsure if little of it was seen.
 - Checked by eye on real belt videos, for bricks that were fully visible: 54 of 62 bricks and 47 of 55 gears and wheels that the method was tuned on, and 64 of 89 other gears and wheels. Weak spots: small glossy black parts often come out as Dark Bluish Gray, and shaded white bricks as Tan or Light Bluish Gray. Transparent, metallic and printed bricks are not handled.
 
 **Switch modes**:
