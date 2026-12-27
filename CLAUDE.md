@@ -111,7 +111,9 @@ Which parts are learned is the `parts` setting (Settings page, or `POST /setting
 **Get real photos first (strongly recommended)**. Drawings alone are weaker on a real camera:
 ```bash
 docker-compose exec vision python3 src/get_real_photos.py   # 1.6 GB, once
+docker-compose exec vision python3 src/get_belt_videos.py   # 1.5 GB, once: 18 parts filmed on a real belt
 ```
+The videos are licensed CC BY-NC-SA: not for commercial use. See Accuracy for what they bring.
 
 **Then capture photos from your own belt** on the Capture Photos page (`http://localhost:3000/capture`), or:
 ```bash
@@ -120,7 +122,8 @@ curl -X POST "http://localhost:8000/capture/stop"
 ```
 - Every brick is saved under that part number, cropped as the live engine crops it. One pass in four is kept for testing.
 - Training uses the photos by itself, and the new model is scored on the belt photos kept for testing.
-- **Checked bricks count as belt photos too**: whatever you confirm or correct on the Inventory page is learned from at the next training, without any capture. This is the best way to improve the model. In a test on real belt videos, 36 checked bricks of three parts and 10 more epochs (12 minutes) raised other bricks of those parts from 24 to 31 of 36 right. The other 21 parts did not suffer.
+- **Checked bricks count as belt photos too**: whatever you confirm or correct on the Inventory page is learned from at the next training, without any capture. In a test on real belt videos, 36 checked bricks of three parts and 10 more epochs raised other bricks of those parts from 24 to 31 of 36 right.
+- **Check bricks of all kinds, not just a few**: a part with belt photos wins from look-alikes without them. In that same test, 12 of 20 1x3 bricks were then taken for 2x3, and 9 of 27 1x4 for 2x4. With pictures of 18 parts, the other 6 lost only a point.
 - A brick that is run past twice can end up in both sets, which flatters the score. For an honest one, use new bricks with `&test_only=true`.
 
 **Start training via API**:
@@ -209,7 +212,7 @@ Training does this when it finishes. To rebuild it for an existing model, for ex
 docker-compose exec vision python3 src/build_reference_db.py
 ```
 
-`vision/output/reference_db.npz` contains `part_ids`, `embeddings` (one averaged 128-number embedding per part), `sizes` (how large each part can look, in mm) and `metadata`.
+`vision/output/reference_db.npz` contains `part_ids`, `embeddings` (one averaged 128-number embedding per part), `sizes` (how large each part can look, in mm), `shape_rows` and `shape_points` (corner points of each part in each way it can lie) and `metadata`.
 
 #### Tracking and Two-View Classification
 
@@ -238,7 +241,43 @@ Tell the detector which part of the picture is the belt, so that nothing beside 
 curl -X POST "http://localhost:8000/inference/detector/params?belt_region=0,0.06,1,0.93"
 ```
 
+#### Comparing Outlines
+
+`brick_geometry.py` compares each brick's outline along the belt with the exact LDraw shape of each part. A brick travels without turning, so for each part, way to lie and turn, the outline at every place can be worked out. Off-centre, a brick shows more of its side than a plate, even to a camera that looks straight down. It is off until the camera is calibrated:
+
+1. Calibrate the background, start the belt.
+2. Settings > Detector > Calibrate With Three Bricks, or `curl -X POST "http://localhost:8000/inference/camera/calibrate?part=3001"`.
+3. Run three bricks of that part past, one at a time, away from the edge. Long ones work best. The result comes after some 15 seconds.
+
+- The result is the setting `camera_pose`: belt width in mm, elevation, field of view. `calibration_status` shows it under `camera`. If it says something far from where the camera is, the part number was wrong. Repeat when the camera moves.
+- It takes some 0.15 seconds per brick on a PC, because only the 8 likeliest parts are compared. It has not been timed on a Raspberry Pi.
+- The belt width must be right within some 4%, or it does more harm than good. That is why the calibration below, which is off by up to 10% for tall bricks close to the camera, is not used for this.
+- At the edge of the belt, the side that is cut off only says that the brick reaches at least that far.
+- Needs a reference database made since this exists: train again, or run `build_reference_db.py`. Not used for bricks that touch each other.
+
+#### Accuracy
+
+Measured by playing 19 real belt videos through the engine: 374 single bricks of 18 parts, of which these are the 181 that no training has seen. "Sure" means a confidence above 0.8. The camera was worked out from three 2x4 bricks, as a user would.
+
+| Setup | Right | Right part among the first two | Sure | Right when sure |
+|---|---|---|---|---|
+| Drawings and downloaded photos | 67% | 86% | 49% | 82% |
+| The same, with outlines | 77% | 87% | 72% | 88% |
+| Also trained on belt videos, no outlines | 81% | 92% | 74% | 93% |
+| Both | 88% | 94% | 85% | 94% |
+
+- The belt videos in training and test are the same belt, camera and light. On another belt, expect less from them, and more from your own photos and checked bricks.
+- Which part the camera was worked out from (3001, 3002, 3010 or 3023) made a difference of two points.
+- The weight of the outlines was chosen on the same videos, though anything from two thirds to 1.3 times it gives the same.
+- Bricks hanging over the edge of the belt: 83% right.
+- Still hard: a 1x2 tile taken for the 1x2 cheese slope, a 2x4 brick on its side for a 1x4.
+- Six parts were in no video: 2357, 3020, 3021, 3022, 3034 and 3832.
+- Not counted here: white bricks on a white belt can break into pieces that are recorded as extra bricks, and neighbours that come close can be recorded as one.
+
 #### Camera Angle and Brick Size
+
+This older check needs one lying brick and no moving belt. It is not used for a brick whose outline could be compared.
+
 
 **Tilt the camera to 55-65 degrees above the belt** (90 is straight down). From straight above, a 2x4 brick and a 2x4 plate look the same; tilted, their height shows. In a simulation of 24 parts lying in every way they can land, the right part was found 68% of the time at 85 degrees and 88% at 55. Point the camera across the belt, so that bricks travel left to right in the picture. Then calibrate, giving the angle. The model does not need training again: drawing the training images from the camera's own angle was tried and did not help.
 
@@ -281,6 +320,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`brick_renderer.py`** - Ray-traced drawings of bricks lying on a belt, painted in any colour and light
 - **`training_data.py`** - Training images: drawings mixed with cut-out photos; also the two other datasets
 - **`get_real_photos.py`** - Downloads real LEGO photos and splits them into training and test sets
+- **`get_belt_videos.py`** - Downloads videos of LEGO bricks on a real belt and crops the bricks for training
 - **`inventory.py`** - Which brick is in which box: filling boxes, search, picking plans, corrections
 - **`inventory_api.py`** - HTTP endpoints for sorting and the inventory
 - **`photo_capture.py`** - Saves labelled photos of bricks passing the camera, for training and testing
@@ -299,6 +339,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`inference.py`** - Real-time inference engine: detect, track, crop, then nearest-neighbor search
 - **`brick_tracker.py`** - Follows each brick across the view, so it is classified once, from two angles where possible
 - **`brick_size.py`** - Measures a brick and compares it with the sizes each part can have
+- **`brick_geometry.py`** - Compares a brick's outline along the belt with the exact shape of each part, and works out where the camera is
 - **`brick_color.py`** - Names a brick's colour whatever the light, and understands colour words
 - **`brick_splitter.py`** - Tells bricks that touch each other apart
 - **`background_diff_detector.py`** - Background subtraction detector for object detection with calibration persistence
@@ -319,6 +360,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 
 - **`vision/data/`** - Training data (clean brick images, backgrounds, Rebrickable database)
 - **`vision/data/real_photos/`** - Downloaded photos, split into train and test
+- **`vision/data/belt_videos/`** - Pictures cropped from downloaded belt videos
 - **`vision/data/belt_photos/`** - Photos captured on your own belt, split into train and test
 - **`vision/data/ldraw_renders/`** - LDraw Python software renderer output
 - **`vision/data/ldview_training/`** - LDView realistic 3D renders
@@ -340,7 +382,7 @@ Shared by the app, `build_reference_db.py` and the validation (`training_data.py
 
 - `brick_renderer.py` ray-traces 252 drawings of each part: in the ways it comes to rest, seen from 45 to 90 degrees, with dark hollows, shadows on the belt and gloss. 12 are kept for testing. They are cached in `data/drawings/`. Drawing 24 parts takes some 10 minutes, once. It needs a PC: the package `embreex` does not exist for the Raspberry Pi.
 - Light and shape are stored apart from colour, so every training image gets a random colour, light, size, turn and background. Half the backgrounds come from the calibrated belt, if there is one.
-- A third of the images of a part are photos, if there are any: downloaded ones (`data/real_photos/train/<part>/`) and ones from the belt (`data/belt_photos/train/<part>/`) in equal shares.
+- A third of the images of a part are photos, if there are any: downloaded ones (`data/real_photos/train/<part>/`), ones from belt videos (`data/belt_videos/train/<part>/`) and ones from your belt (`data/belt_photos/train/<part>/`) in equal shares.
 - Most photos are cut out and given another background and colour. In the archive, every part has its own (all 1x4 bricks are lime, all 2x4 plates lie on white), and a model learns those instead of the shape. Trained the old way, it named 83% of the test photos, but 54% of the same photos in changed colours.
 - The loss is cross-entropy on the cosine similarity to one direction per part.
 - The finished model is scored on `data/belt_photos/test/`, else on `data/real_photos/test/` in changed colours, else on the held-out drawings. The score is saved in `output/models/lego_embedder_final.json`, and the model before it in `lego_embedder_previous.pth`.

@@ -79,10 +79,10 @@ def extract(archive, out, parts, train_limit=400, test_limit=40):
     return counts
 
 
-def download(path):
-    """Fetch the archive (1.6 GB)."""
+def download(path, url=URL):
+    """Fetch an archive, by default the photos (1.6 GB)."""
     unfinished = path.with_suffix(".part")
-    with requests.get(URL, stream=True, timeout=60) as r:
+    with requests.get(url, stream=True, timeout=60) as r:
         r.raise_for_status()
         total, done, shown = int(r.headers.get("Content-Length", 0)), 0, -1
         with open(unfinished, "wb") as f:

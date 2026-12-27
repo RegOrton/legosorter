@@ -39,6 +39,7 @@ vision/data/ldraw/
 vision/data/ldraw_renders/
 vision/data/real_photos/
 vision/data/belt_photos/
+vision/data/belt_videos/
 vision/data/real_photos.zip
 vision/data/ldview_views/
 vision/output/

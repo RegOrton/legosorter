@@ -296,7 +296,7 @@ def load_photos(split, parts, folder="real_photos"):
 
     Args:
         split: 'train' or 'test'
-        folder: 'real_photos' (downloaded) or 'belt_photos' (made with photo_capture.py)
+        folder: 'real_photos', 'belt_videos' (both downloaded) or 'belt_photos' (made with photo_capture.py)
     """
     root = base_dir("data") / folder
     photos = {}
@@ -350,12 +350,13 @@ def load_belt():
 
 
 class RenderSource:
-    """Ray-traced drawings, mixed with real photos and photos from the belt for the parts that have them."""
+    """Ray-traced drawings, mixed with real photos and pictures from belts for the parts that have them."""
 
     def __init__(self, parts, views=None, seed=1, progress=None):
         self.parts = list(dict.fromkeys(parts))
         self.belt = load_belt()
         self.photos = self._with_cut_outs(load_photos("train", self.parts))
+        self.belt_videos = self._with_cut_outs(load_photos("train", self.parts, "belt_videos"))
         belt_photos, checked = load_photos("train", self.parts, "belt_photos"), load_checked_bricks(self.parts)
         self.checked = sum(map(len, checked.values()))
         self.belt_photos = self._with_cut_outs({p: belt_photos.get(p, []) + checked.get(p, [])
@@ -372,7 +373,7 @@ class RenderSource:
             return {part: list(zip(images, pool.map(cut_out, images))) for part, images in photos.items()}
 
     def sample(self, part, rng):
-        kinds = [k[part] for k in (self.photos, self.belt_photos) if part in k]
+        kinds = [k[part] for k in (self.photos, self.belt_videos, self.belt_photos) if part in k]
         if kinds and rng.random() < PHOTO_SHARE:
             photos = kinds[rng.integers(len(kinds))]
             photo, brick = photos[rng.integers(len(photos))]
@@ -387,7 +388,7 @@ class RenderSource:
         return [paint_drawing(view, rng, self.belt) for view in self.test_views[part]]
 
     def count(self, part):
-        return len(self.views[part]) + len(self.photos.get(part, [])) + len(self.belt_photos.get(part, []))
+        return len(self.views[part]) + sum(len(k.get(part, [])) for k in (self.photos, self.belt_videos, self.belt_photos))
 
 
 class ImageSource:

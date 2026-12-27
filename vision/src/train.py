@@ -136,12 +136,15 @@ class Trainer:
         photos = sum(map(len, source.photos.values()))
         if photos:
             state.log(f"Using {photos} real photos of {len(source.photos)} parts")
+        belt_videos = sum(map(len, source.belt_videos.values()))
+        if belt_videos:
+            state.log(f"Using {belt_videos} pictures from belt videos of {len(source.belt_videos)} parts")
         belt_photos = sum(map(len, source.belt_photos.values()))
         if belt_photos:
             state.log(f"Using {belt_photos} photos from your belt of {len(source.belt_photos)} parts" +
                       (f", {source.checked} of them checked on the Inventory page" if source.checked else ""))
-        if not photos and not belt_photos:
-            state.log("No real photos found. Drawings alone are weaker on a real camera: see get_real_photos.py")
+        if not photos and not belt_photos and not belt_videos:
+            state.log("No real photos found. Drawings alone are weaker on a real camera: see get_real_photos.py and get_belt_videos.py")
         return source
 
     def _load_previous(self, model, models_dir, device):
