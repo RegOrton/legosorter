@@ -36,7 +36,7 @@ def outline_of(sandbox, frame):
 
 @pytest.mark.parametrize("lamp", LAMPS)
 def test_common_colours_in_any_light(sandbox, color, lamp):
-    light = color.BeltLight(photo(color, lamp=LAMPS[lamp]), white=np.ones(3))
+    light = color.BeltLight(photo(color, lamp=LAMPS[lamp]), white=color.WHITE_BRICK / 0.8)  # the belt sends back 0.8
     wrong = {}
     for name in ("Black", "Dark Bluish Gray", "Light Bluish Gray", "Red", "Orange", "Yellow", "Lime", "Green", "Blue",
                  "Medium Azure", "Dark Purple", "Reddish Brown", "Dark Tan"):
@@ -54,7 +54,7 @@ def test_a_dark_belt_gives_no_colour_until_a_white_brick_is_shown(sandbox, color
     assert not light.known and color.measure(frame, light, outline_of(sandbox, frame)) is None
     white = photo(color, "White", (0.9, 0.9, 0.9), belt)
     ratio = color.white_ratio(white, photo(color, lamp=(0.9, 0.9, 0.9), belt=belt), outline_of(sandbox, white))
-    assert ratio == pytest.approx(0.9 / np.array(belt), rel=0.15)
+    assert ratio == pytest.approx(color.WHITE_BRICK / belt, rel=0.15)
     assert color.name(color.measure(frame, color.BeltLight(background, ratio), outline_of(sandbox, frame)))[0] == "Red"
 
 

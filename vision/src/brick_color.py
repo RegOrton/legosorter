@@ -10,9 +10,9 @@ import cv2
 import numpy as np
 
 # Solid colours in common use, with their values from LDraw's LDConfig.ldr.
-# Except Black: LDraw's is bluish so that edges show on screen, but black bricks measure neutral
+# Except two, which are as real bricks measure: Black is neutral and not bluish, White is creamy and not pure
 PALETTE = {
-    "Black": "303030", "Dark Bluish Gray": "646464", "Light Bluish Gray": "969696", "White": "F4F4F4",
+    "Black": "303030", "Dark Bluish Gray": "646464", "Light Bluish Gray": "969696", "White": "E6DCC6",
     "Red": "B40000", "Dark Red": "720012", "Dark Pink": "D3359D", "Magenta": "901F76", "Bright Pink": "FF9ECD",
     "Orange": "D67923", "Dark Orange": "91501C", "Bright Light Orange": "FCAC00",
     "Yellow": "FAC80A", "Bright Light Yellow": "FFEC6C",
@@ -23,7 +23,7 @@ PALETTE = {
     "Tan": "D7BA8C", "Dark Tan": "897D62", "Reddish Brown": "5F3109", "Dark Brown": "352100",
     "Medium Nougat": "AA7D55", "Nougat": "BB805A",
 }
-WHITE_BELT = 0.85  # share of the light that white paper or a white brick sends back
+WHITE_BELT = 0.85  # share of the light that white paper sends back
 SKIP = 2.0  # pixels left out along the outline, where brick and belt blend
 RIM = 0.25  # width of the rim that is measured, as a share of the brick's width
 LIT = (65, 92)  # percentiles of brightness used: not the shaded sides, not the reflections
@@ -45,6 +45,7 @@ def to_lab(linear):
 
 
 NAMES = list(PALETTE)
+WHITE_BRICK = to_linear([int(PALETTE["White"][i:i + 2], 16) for i in (0, 2, 4)])
 PALETTE_LAB = to_lab(to_linear([[int(h[i:i + 2], 16) for i in (0, 2, 4)] for h in PALETTE.values()]))
 
 
@@ -71,7 +72,8 @@ class BeltLight:
 
     def at(self, box):
         """Light at a brick, from the belt around it (RGB, linear)."""
-        return belt_level(self.background, box) * (1 if self.white is None else self.white) / WHITE_BELT
+        belt = belt_level(self.background, box)
+        return belt / WHITE_BELT if self.white is None else belt * self.white / WHITE_BRICK
 
 
 def brick_pixels(frame, background, box):

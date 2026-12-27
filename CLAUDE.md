@@ -261,7 +261,7 @@ Names each brick's colour (`brick_color.py`, 34 solid LEGO colours). It needs no
 - **White belt**: works as soon as the background is calibrated.
 - **Any other belt**: put one white brick in view and use Settings > Detector > Calibrate With White Brick, or `curl -X POST "http://localhost:8000/inference/color/calibrate"`. It is the setting `white_brick`; repeat it when the lighting or camera settings change. Until then a dark belt gives no colour.
 - The colour is the median over all frames in which the brick is fully visible, taken from its rim. A brick at the edge of the belt gets a colour too, and is marked unsure if little of it was seen.
-- Checked by eye on real belt videos, for bricks that were fully visible: 54 of 62 bricks and 47 of 55 gears and wheels that the method was tuned on, and 64 of 89 other gears and wheels. Weak spots: small glossy black parts often come out as Dark Bluish Gray, and shaded white bricks as Tan or Light Bluish Gray. Transparent, metallic and printed bricks are not handled.
+- Checked by eye on real belt videos, for bricks that were fully visible: 57 of 62 bricks and 49 of 55 gears and wheels that the method was tuned on, and 64 of 89 other gears and wheels. Weak spot: small glossy black parts often come out as Dark Bluish Gray. Transparent, metallic and printed bricks are not handled.
 
 **Switch modes**:
 ```bash
