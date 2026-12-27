@@ -140,6 +140,23 @@ curl -X POST "http://localhost:8000/train/stop"
 
 **Or use the Frontend Dashboard**: Navigate to `http://localhost:3000/training` for live training images, logs and the new model's score.
 
+### Sorting and Inventory
+
+On the Inventory page (`http://localhost:3000/inventory`), or:
+```bash
+curl -X POST "http://localhost:8000/sorting/start"          # record every brick that passes
+curl -X POST "http://localhost:8000/sorting/stop"
+curl "http://localhost:8000/inventory?q=2x4"                # which boxes hold it
+curl -X POST "http://localhost:8000/inventory/plan" -H "Content-Type: application/json" -d '{"parts": {"3001": 4, "3020": 1}}'
+```
+
+- Records are in `vision/output/inventory.db` (SQLite), with a copy in `inventory_backup.db` made whenever sorting stops.
+- Bricks go into the box being filled. At `box_capacity` bricks (setting, 30) the next brick goes into an empty box, or a new one. Nothing moves the boxes yet: the page says which one to put under the belt.
+- Every brick that is counted is recorded, because it falls into the box either way. Below `min_confidence` (setting, 0.8), or if it could not be classified, it is marked unsure, to be checked by its picture.
+- `plan` opens as few boxes as it can. Box 1 counts as nearest.
+- Rows are never deleted: taking a brick out sets `removed_at`, correcting it keeps the first guess in `seen_as`.
+- Colour is not recorded yet.
+
 ### Testing and Validation
 
 Run from `vision/` after `pip install -r requirements-test.txt`:
@@ -243,6 +260,8 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`train.py`** - Trains the model in the background, builds the reference database, tests the result and puts it in use
 - **`training_data.py`** - Training images: LDView renders from every side mixed with real photos; also the two other datasets
 - **`get_real_photos.py`** - Downloads real LEGO photos and splits them into training and test sets
+- **`inventory.py`** - Which brick is in which box: filling boxes, search, picking plans, corrections
+- **`inventory_api.py`** - HTTP endpoints for sorting and the inventory
 - **`photo_capture.py`** - Saves labelled photos of bricks passing the camera, for training and testing
 - **`settings_manager.py`** - Persistent settings storage (dataset, epochs, batch_size, camera_type) saved to JSON
 - **`model.py`** - LegoEmbeddingNet (MobileNetV3 + metric learning)
@@ -266,6 +285,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 ### Frontend (`frontend/app/`)
 
 - **`page.tsx`** - Main dashboard with live video feed, bounding box visualization, auto-classification pipeline indicator, calibration controls, and machine controls
+- **`inventory/page.tsx`** - Sorting into boxes, part search, collecting a list of parts, checking unsure bricks
 - **`capture/page.tsx`** - Collect labelled photos on your own belt, and delete bad ones
 - **`training/page.tsx`** - Training dashboard with live training images, logs, calibration background display, and training controls
 - **`settings/page.tsx`** - Settings page for configuring dataset, training parameters, camera source, and video file upload
@@ -283,6 +303,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`vision/output/`** - Generated outputs
 - **`vision/output/models/`** - Trained models (lego_embedder_final.pth)
 - **`vision/output/reference_db.npz`** - Reference embedding database for nearest-neighbor classification
+- **`vision/output/inventory.db`** - The inventory
 - **`vision/output/calibration_bg.npy`** - Saved calibration background (auto-loaded on startup)
 - **`vision/output/settings.json`** - Persistent settings (dataset, epochs, batch_size, camera_type, video_file)
 - **`vision/output/video_uploads/`** - Uploaded video files for video file mode
@@ -556,15 +577,15 @@ Completed:
 - ✅ Camera switching (USB, CSI, HTTP)
 - ✅ Video streaming endpoints
 - ✅ Settings management API
+- ✅ Inventory in SQLite, with box filling, search and picking plans
 
 In Progress:
 - 🚧 Inference engine refinement
-- 🚧 Main dashboard (inventory explorer)
 
 Planned:
-- Phase 3: Complete UI (retrieval interface, developer mode)
+- Colour recognition
+- Phase 3: Developer mode for the hardware
 - Phase 4: Hardware interface (Raspberry Pi GPIO, motors, servos)
-- Database integration (SQLite for inventory tracking)
 
 ## Troubleshooting
 

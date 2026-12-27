@@ -112,6 +112,8 @@ class InferenceEngine:
 
         self.thread = None
         self.camera = None
+        self._sorting_lock = threading.RLock()  # a frame is processed completely before sorting stops
+        self._frame_shape = None
 
         # FPS tracking
         self.frame_times = deque(maxlen=30)
@@ -146,7 +148,8 @@ class InferenceEngine:
                                       settings_manager.get("camera_field_of_view", FIELD_OF_VIEW))
 
         self.capture = None  # PhotoCapture while labelled photos are being collected
-        self._capture_loops = None
+        self.sorter = None  # Sorter while bricks are being recorded in the inventory
+        self._stop_at_loop = None  # a video file is captured or sorted only once
 
         # Follows each brick so it is classified once, from two views where possible
         self.tracker = BrickTracker()
@@ -328,13 +331,45 @@ class InferenceEngine:
         A video file is played once from its beginning, so that no brick is saved twice.
         """
         self.stop_capture()
-        self._capture_loops = None
-        if self.camera is not None and getattr(self.camera, 'camera_type', None) == 'video_file':
-            self.camera.restart_video()
-            self._capture_loops = self.camera.loops
+        self._play_video_once()
         self.tracker.reset()
         self.tracker.crop_after_classifying = True
         self.capture = capture
+
+    def _play_video_once(self):
+        """If the camera is a video file, start it over and stop capturing or sorting when it ends."""
+        self._stop_at_loop = None
+        if self.camera is not None and getattr(self.camera, 'camera_type', None) == 'video_file':
+            self.camera.restart_video()
+            self._stop_at_loop = self.camera.loops + 1
+
+    def start_sorting(self, sorter):
+        """Hand every classified brick to `sorter` (an inventory.Sorter)."""
+        with self._sorting_lock:
+            self.set_mode(InferenceMode.AUTO.value)
+            self._play_video_once()
+            self.sorter = sorter
+
+    def stop_sorting(self):
+        """Record the bricks still in view and stop. Returns the Sorter, or None if none was running."""
+        with self._sorting_lock:
+            sorter = self.sorter
+            if sorter:
+                for track in self.tracker.tracks:
+                    if not track.classified and track.hits >= self.tracker.min_hits and track.views(0):
+                        track.classified = True
+                        self._classify_track(track, self._frame_shape)
+                self.sorter = None
+                sorter.inventory.back_up()
+        return sorter
+
+    def _classify_track(self, track, frame_shape):
+        first, *others = track.views(self.tracker.view_separation * frame_shape[1])
+        ok = self._run_classifier(first, others, track.id, self._size_mm(track.sizes, frame_shape))
+        if self.sorter:
+            _, jpeg = cv2.imencode('.jpg', cv2.resize(first, (128, 128), interpolation=cv2.INTER_AREA))
+            # A brick that could not be classified still falls into the box, so it is recorded too
+            self.sorter.add(self.state.current_prediction if ok else None, jpeg.tobytes())
 
     def stop_capture(self):
         """Back to classifying. Returns the finished PhotoCapture, or None if none was running."""
@@ -395,6 +430,8 @@ class InferenceEngine:
         self.stop_event.set()
         self.thread.join(timeout=5)
         self.state.is_running = False
+        self.stop_capture()
+        self.stop_sorting()
         
         return True, "Inference stopped"
     
@@ -489,6 +526,7 @@ class InferenceEngine:
     def _process_frame(self, frame):
         """Process a single frame for inference logic."""
         try:
+            self._frame_shape = frame.shape
             # Preprocess / Detect objects (ALWAYS RUN for UI feedback)
             bounding_boxes, center_detected = self._detect_objects(frame)
             self.state.bounding_boxes = bounding_boxes
@@ -509,9 +547,7 @@ class InferenceEngine:
 
             elif self.state.mode == InferenceMode.AUTO.value:
                 for track in ready:
-                    min_separation = self.tracker.view_separation * frame.shape[1]
-                    first, *others = track.views(min_separation)
-                    self._run_classifier(first, others, track.id, self._size_mm(track.sizes, frame.shape))
+                    self._classify_track(track, frame.shape)
 
                 visible = [t for t in self.tracker.tracks if t.hits >= self.tracker.min_hits]
                 if any(not t.classified for t in visible):
@@ -542,12 +578,15 @@ class InferenceEngine:
                     time.sleep(0.01)
                     continue
                 
-                if self.capture and self._capture_loops is not None and self.camera.loops > self._capture_loops:
-                    logger.info("The video has been played once: capture finished")
+                if self._stop_at_loop is not None and self.camera.loops >= self._stop_at_loop:
+                    logger.info("The video has been played once: finished")
+                    self._stop_at_loop = None
                     self.stop_capture()
+                    self.stop_sorting()
 
                 # Process frame
-                self._process_frame(frame)
+                with self._sorting_lock:
+                    self._process_frame(frame)
                 
                 # Calculate FPS
                 elapsed = time.time() - start_time

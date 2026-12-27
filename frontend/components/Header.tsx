@@ -47,6 +47,12 @@ export function Header() {
                         Dashboard
                     </Link>
                     <Link
+                        href="/inventory"
+                        className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${isActive("/inventory")}`}
+                    >
+                        Inventory
+                    </Link>
+                    <Link
                         href="/capture"
                         className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${isActive("/capture")}`}
                     >

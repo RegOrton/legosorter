@@ -1,0 +1,235 @@
+"""The records must match what is physically in the boxes."""
+import threading
+import time
+
+import cv2
+import numpy as np
+import pytest
+from conftest import CENTRED, blank, with_boxes
+from fastapi.testclient import TestClient
+
+NAMES = {"3001": "Brick 2x4", "3020": "Plate 2x4", "3003": "Brick 2x2"}
+
+
+@pytest.fixture
+def module(sandbox):
+    return sandbox.load("inventory")
+
+
+@pytest.fixture
+def stock(module, tmp_path):
+    inv = module.Inventory(tmp_path / "stock.db", capacity=3, part_name=NAMES.get)
+    yield inv
+    inv.close()
+
+
+def fill(stock, *parts, **kwargs):
+    return [stock.add(p, **kwargs)["item"] for p in parts]
+
+
+def test_boxes_fill_up_and_hand_over(stock):
+    results = [stock.add("3001") for _ in range(7)]
+    assert [r["box"] for r in results] == [1, 1, 1, 2, 2, 2, 3]
+    assert [r["box_full"] for r in results] == [False, False, True, False, False, True, False]
+    assert results[2]["next_box"] == 2
+    assert [(b["id"], b["count"], b["status"]) for b in stock.boxes()] == [(1, 3, "closed"), (2, 3, "closed"), (3, 1, "filling")]
+
+
+def test_records_survive_a_restart(module, stock):
+    fill(stock, "3001", "3020")
+    again = module.Inventory(stock.path, capacity=3)
+    assert again.add("3001")["box_full"] and again.current_box()["id"] == 2
+    again.close()
+
+
+def test_a_crash_halfway_changes_nothing(stock, monkeypatch):
+    fill(stock, "3001", "3001")
+    real, calls = stock._box_to_fill, []
+
+    def crash_on_handover(db):
+        calls.append(1)
+        if len(calls) == 2:
+            raise RuntimeError("power cut")
+        return real(db)
+
+    monkeypatch.setattr(stock, "_box_to_fill", crash_on_handover)
+    with pytest.raises(RuntimeError):
+        stock.add("3020")
+    monkeypatch.undo()
+    assert stock.boxes()[0]["count"] == 2 and stock.boxes()[0]["status"] == "filling" and not stock.search("3020")
+    assert stock.add("3020")["box"] == 1
+
+
+def test_an_emptied_box_is_used_again(stock):
+    items = fill(stock, *["3001"] * 6)
+    stock.add("3001")  # box 3
+    assert stock.remove(items[:3]) == 3
+    assert stock.close_box() == 1
+    assert stock.add("3020")["box"] == 1
+
+
+def test_closing_an_empty_box_keeps_it(stock):
+    assert stock.close_box() == 1 == stock.close_box()
+
+
+def test_search(stock):
+    fill(stock, "3001", "3020", "3001", "3003", "3001")
+    everything = stock.search()
+    assert [(p["part"], p["count"]) for p in everything] == [("3001", 3), ("3003", 1), ("3020", 1)]
+    assert everything[0]["boxes"] == [{"box": 1, "count": 2}, {"box": 2, "count": 1}]
+    for text, found in (("2x4", {"3001", "3020"}), ("2 x 4 plate", {"3020"}), ("BRICK", {"3001", "3003"}), ("300", {"3001", "3003"}),
+                        ("%", set()), ("_", set()), ("' OR 1=1 --", set())):
+        assert {p["part"] for p in stock.search(text)} == found, text
+
+
+def test_taking_out_putting_back_and_correcting(stock):
+    a, b, c = fill(stock, "3001", "3020", "3003", unsure=True)
+    assert stock.remove([a, a, 999]) == 1 and not stock.search("3001")
+    assert stock.put_back([a]) == 1 and stock.search("3001")[0]["count"] == 1
+    assert stock.correct(b, "3001") and not stock.correct(999, "3001")
+    [fixed] = [i for i in stock.items() if i["id"] == b]
+    assert (fixed["part"], fixed["seen_as"], fixed["unsure"], fixed["name"]) == ("3001", "3020", 0, "Brick 2x4")
+    assert {i["id"] for i in stock.items(unsure=True)} == {a, c}
+
+
+def test_plan_opens_few_boxes(stock):
+    fill(stock, "3001", "3003", "3003", "3020", "3003", "3003", "3001", "3020", "3003")  # boxes 1, 2, 3
+    plan = stock.plan({"3001": 1, "3020": 1})
+    assert [s["box"] for s in plan["boxes"]] == [3] and plan["missing"] == {}  # box 3 has both
+    plan = stock.plan({"3001": 5, "9999": 2, "3003": 0})
+    assert [s["box"] for s in plan["boxes"]] == [1, 3] and plan["missing"] == {"3001": 3, "9999": 2}
+    assert stock.plan({}) == {"boxes": [], "missing": {}}
+
+
+def test_plan_prefers_bricks_it_is_sure_about(stock):
+    fill(stock, "3001", unsure=True)
+    stock.close_box()
+    [sure] = fill(stock, "3001")
+    assert [i["id"] for s in stock.plan({"3001": 1})["boxes"] for i in s["items"]] == [sure]
+
+
+def test_several_threads_lose_nothing(stock):
+    threads = [threading.Thread(target=fill, args=(stock, *["3001"] * 20)) for _ in range(5)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert sum(b["count"] for b in stock.boxes()) == 100 and max(b["count"] for b in stock.boxes()) == 3
+
+
+def test_back_up_can_be_opened(module, stock):
+    fill(stock, "3001", "3020")
+    copy = module.Inventory(stock.back_up())
+    assert sum(p["count"] for p in copy.search()) == 2
+    copy.close()
+
+
+def test_lookups_are_fast_with_many_bricks(module, tmp_path):
+    """PRD: find the box in under 100 ms."""
+    inv = module.Inventory(tmp_path / "big.db")
+    inv.add("3001")
+    with inv._change() as db:
+        db.executemany("INSERT INTO parts VALUES (?, NULL)", [(f"p{i}",) for i in range(500)])
+        db.executemany("INSERT INTO boxes VALUES (?, 30, 'closed')", [(i,) for i in range(2, 1002)])
+        db.executemany("""INSERT INTO items (box_id, part_id, seen_as, confidence, unsure, image, added_at)
+                          VALUES (?, ?, '', 1, 0, ?, '')""",
+                       [(2 + i // 30, f"p{i * 7 % 500}", b"x" * 3000) for i in range(30000)])
+    start = time.perf_counter()
+    plan = inv.plan({"p1": 5, "p2": 5, "p3": 5})
+    elapsed = time.perf_counter() - start
+    assert sum(len(s["items"]) for s in plan["boxes"]) == 15 and elapsed < 0.1
+    inv.close()
+
+
+@pytest.fixture
+def engine(ctx, sandbox):
+    """An engine that names bricks by their brightness."""
+    e = sandbox.load("inference").InferenceEngine()
+    e.reference_db = {"part_ids": ["3001", "3020"], "embeddings": np.eye(128)[:2], "sizes": None}
+    e._embed = lambda images: np.array([np.eye(128)[0 if i.max() > 200 else 1] for i in images])
+    e.detector.calibrate(blank(), save_to_disk=False)
+    e.state.is_calibrated = True
+    return e
+
+
+def pass_by(engine, *levels):
+    for level in levels:
+        for x in range(-100, 660, 20):
+            engine._process_frame(with_boxes((x, 210), color=(level,) * 3))
+        for _ in range(12):
+            engine._process_frame(blank())
+
+
+def test_every_brick_that_passes_is_recorded_once_in_order(module, stock, engine):
+    pass_by(engine, 255)  # before sorting starts: not recorded
+    sorter = module.Sorter(stock, 0.8)
+    engine.start_sorting(sorter)
+    pass_by(engine, 255, 120, 255, 120)
+    assert engine.stop_sorting() is sorter and sorter.added == 4
+    pass_by(engine, 255)
+    assert [i["part"] for i in reversed(stock.items())] == ["3001", "3020", "3001", "3020"]
+    assert sorter.box_changes == [{"full": 1, "next": 2}]
+    image = cv2.imdecode(np.frombuffer(stock.image(stock.items()[0]["id"]), np.uint8), cv2.IMREAD_COLOR)
+    assert image.shape == (128, 128, 3)
+
+
+def test_unsure_and_failed_bricks_are_recorded_for_checking(module, stock, engine):
+    """They fall into the box like any other, so leaving them out would make the count wrong."""
+    engine.start_sorting(module.Sorter(stock, 1.1))
+    pass_by(engine, 255)
+    engine._embed = lambda images: 1 / 0
+    pass_by(engine, 255)
+    engine.stop_sorting()
+    assert [(i["part"], i["unsure"]) for i in reversed(stock.items())] == [("3001", 1), ("Unknown", 1)]
+
+
+def test_bricks_in_view_when_sorting_stops_are_recorded(module, stock, engine):
+    engine.start_sorting(module.Sorter(stock, 0.8))
+    for x in range(100, 240, 20):
+        engine._process_frame(with_boxes((x, 210)))
+    engine.stop_sorting()
+    assert len(stock.items()) == 1
+    engine._process_frame(with_boxes((260, 210)))
+    assert len(stock.items()) == 1
+
+
+def test_part_names_come_from_ldraw(ctx, sandbox, module):
+    parts = ctx.library / "parts"
+    (parts / "3001.dat").write_text("0 Brick  2 x  4\n")
+    (parts / "old.dat").write_text("0 ~Moved to 3001\n")
+    assert module.ldraw_name("3001") == module.ldraw_name("old") == "Brick 2x4" and module.ldraw_name("none") is None
+
+
+def test_the_api(ctx, sandbox):
+    api = sandbox.load("main_api")
+    client = TestClient(api.app, raise_server_exceptions=False)
+    engine = sandbox.load("inference").get_inference_engine()
+    frame = {"now": blank()}
+    api.camera = type("Camera", (), {"get_frame": lambda self: (True, frame["now"]), "camera_type": "usb", "last_frame": None})()
+    assert "Train" in client.post("/sorting/start").json()["detail"]
+    engine.reference_db = {"part_ids": ["3001"], "embeddings": np.eye(128)[:1], "sizes": None}
+    assert "background" in client.post("/sorting/start").json()["detail"]
+    engine.detector.calibrate(blank(), save_to_disk=False)
+    engine.state.is_calibrated = True
+    try:
+        assert client.post("/sorting/start").json()["active"]
+        assert client.post(f"/capture/start?part={ctx.parts[0]}").status_code == 400
+        frame["now"] = with_boxes(CENTRED)
+        deadline = time.time() + 20
+        while client.get("/sorting/status").json()["added"] < 1 and time.time() < deadline:
+            time.sleep(0.05)
+        assert client.post("/sorting/stop").json()["message"] == "Sorted 1 bricks"
+        assert client.post("/sorting/stop").status_code == 400
+    finally:
+        engine.stop()
+    [part] = client.get("/inventory?q=3001").json()["parts"]
+    assert part["count"] == 1 and client.get("/inventory/boxes").json()["boxes"][0]["count"] == 1
+    [item] = client.get("/inventory/items").json()["items"]
+    assert client.get(f"/inventory/items/{item['id']}/image").content[:2] == b"\xff\xd8"
+    assert client.get("/inventory/items/99/image").status_code == 404
+    assert client.post(f"/inventory/items/{item['id']}/correct", json={"part": "../x"}).status_code == 400
+    assert client.post(f"/inventory/items/{item['id']}/correct", json={"part": "3020"}).status_code == 200
+    plan = client.post("/inventory/plan", json={"parts": {"3020": 2}}).json()
+    assert plan["boxes"][0]["items"][0]["id"] == item["id"] and plan["missing"] == {"3020": 1}
+    assert client.post("/inventory/remove", json={"items": [item["id"]]}).json() == {"removed": 1}
+    assert client.get("/inventory").json()["parts"] == []
+    assert client.post("/inventory/put_back", json={"items": [item["id"]]}).json() == {"returned": 1}
+    assert (sandbox.output / "inventory_backup.db").exists()

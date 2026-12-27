@@ -24,6 +24,8 @@ DEFAULT_SETTINGS = {
     "batch_size": 48,
     "parts": list(DEFAULT_PARTS),  # part numbers to learn
     "camera_type": "usb",
+    "box_capacity": 30,  # bricks per box
+    "min_confidence": 0.8,  # bricks below this are recorded, but marked for checking
     "frame_width_mm": None,  # belt width across the middle of the picture; None ignores brick size
     "camera_elevation": None,  # camera angle above the belt in degrees, 90 is straight down; None if not known
     "camera_field_of_view": 60,  # degrees the picture covers from left to right

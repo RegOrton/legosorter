@@ -9,6 +9,7 @@ import cv2
 import os
 from pathlib import Path
 from camera import Camera
+import inventory_api
 from training_data import PART_ID
 import torchvision.transforms as transforms
 from typing import Dict, Any, List
@@ -20,6 +21,8 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("API")
 
 app = FastAPI(title="Lego Sorter Vision API")
+
+app.include_router(inventory_api.router)
 
 # Video file storage directory
 VIDEO_UPLOAD_DIR = Path("/app/output/video_uploads")
@@ -75,6 +78,8 @@ def get_camera():
             logger.error(f"Failed to initialize camera: {e}")
             camera = None
     return camera
+
+inventory_api.get_camera = get_camera
 
 def generate_video_stream():
     """Generate MJPEG video stream."""
@@ -805,6 +810,8 @@ def start_capture(part: str, test_only: bool = False):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     engine = get_inference_engine()
+    if engine.sorter:
+        raise HTTPException(status_code=400, detail="Stop sorting first")
     if not engine.state.is_calibrated:
         raise HTTPException(status_code=400, detail="Calibrate the background first, with an empty belt")
     if not engine.state.is_running:
