@@ -12,9 +12,11 @@ from background_diff_detector import BackgroundDiffDetector
 import brick_color
 import brick_geometry
 import brick_splitter
+from belt_marks import BeltMarks
 from brick_size import FIELD_OF_VIEW, BeltCamera, find_outline, rectangle, size_scores
 from brick_tracker import BrickTracker, crop_brick
 from settings_manager import get_settings_manager
+from training_data import base_dir
 import cv2
 import numpy as np
 from pathlib import Path
@@ -116,6 +118,9 @@ class InferenceEngine:
                                std=[0.229, 0.224, 0.225])
         ])
 
+        # Seams and flaps of the belt, which are not counted
+        self.belt_marks = BeltMarks(base_dir("output") / "belt_marks.npz", self._embed)
+
         self.state = InferenceState()
         self.stop_event = threading.Event()
         self.trigger_event = threading.Event() # For manual trigger
@@ -200,6 +205,8 @@ class InferenceEngine:
                 model = LegoEmbeddingNet(embedding_dim=128, pretrained=False)
                 model.load_state_dict(torch.load(model_path, map_location=self.device))
                 self.model = model.to(self.device).eval()
+                if hasattr(self, "belt_marks"):
+                    self.belt_marks.model_changed()
                 logger.info(f"Loaded embedding model from {model_path}")
             except Exception as e:
                 logger.error(f"Could not load model, keeping the current one: {e}")
@@ -445,6 +452,7 @@ class InferenceEngine:
         """
         self.stop_capture()
         self.stop_camera_calibration()
+        self.learn_belt(False)
         self._play_video_once()
         self.tracker.reset()
         self.tracker.crop_after_classifying = True
@@ -461,6 +469,7 @@ class InferenceEngine:
         """Hand every classified brick to `sorter` (an inventory.Sorter)."""
         with self._sorting_lock:
             self.stop_camera_calibration()
+            self.learn_belt(False)
             self.set_mode(InferenceMode.AUTO.value)
             self._play_video_once()
             self.sorter = sorter
@@ -473,10 +482,34 @@ class InferenceEngine:
                 for track in self.tracker.tracks:
                     if not track.classified and track.hits >= self.tracker.min_hits and track.best.views(0):
                         track.classified = True
-                        self._classify_track(track, self._frame_shape)
+                        if not self._is_belt(track, self._frame_shape[0]):
+                            self._classify_track(track, self._frame_shape)
                 self.sorter = None
                 sorter.inventory.back_up()
         return sorter
+
+    def learn_belt(self, on):
+        """Start or stop remembering everything that passes as part of the empty belt."""
+        if on:
+            self.stop_capture()
+            self.stop_camera_calibration()
+            self.set_mode(InferenceMode.AUTO.value)
+        self.belt_marks.learning = on
+
+    def _is_belt(self, track, frame_height):
+        """Whether a track is a seam or flap of the belt. While learning, everything is."""
+        view = track.best.last_view
+        if view is None or not (len(self.belt_marks) or self.belt_marks.learning):
+            return False
+        corners = [(*o.min(axis=0), *o.max(axis=0)) for o in track.best.outlines]
+        box = track.box
+        if corners:
+            left, top, right, bottom = np.median(corners, axis=0)
+            box = {"x": left, "y": top, "width": right - left, "height": bottom - top}
+        if self.belt_marks.learning:
+            self.belt_marks.add(box, view[1], frame_height)
+            return True
+        return self.belt_marks.matches(box, view[1], frame_height)
 
     def _classify_track(self, track, frame_shape):
         """Classify a track: usually one brick, more if several touch each other."""
@@ -563,6 +596,7 @@ class InferenceEngine:
         self.thread.join(timeout=5)
         self.state.is_running = False
         self.stop_camera_calibration()
+        self.learn_belt(False)
         self.stop_capture()
         self.stop_sorting()
         
@@ -684,6 +718,9 @@ class InferenceEngine:
 
             belt = self.detector.belt_box(frame.shape[1], frame.shape[0])
             ready = self.tracker.update(bounding_boxes, frame, belt, steps)
+            for track in ready:
+                track.is_belt = self._is_belt(track, frame.shape[0])
+            ready = [track for track in ready if not track.is_belt]
 
             capture = self.capture
             if capture:

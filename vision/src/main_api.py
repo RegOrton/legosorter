@@ -649,6 +649,48 @@ def camera_status(engine):
         "message": running.message if running else engine.last_camera_message
     }
 
+@app.post("/inference/belt/learn")
+def learn_belt():
+    """
+    Remember everything that passes from now on as part of the belt, such as seams and loose flaps.
+
+    Let the empty belt go round at least once, then call /inference/belt/learn/stop.
+    """
+    from inference import get_inference_engine
+
+    engine = get_inference_engine()
+    if not engine.state.is_running:
+        raise HTTPException(status_code=400, detail="Inference is not running. Start inference first.")
+    if not engine.state.is_calibrated:
+        raise HTTPException(status_code=400, detail="Calibrate the background first")
+    if engine.sorter or engine.capture:
+        raise HTTPException(status_code=400, detail="Stop sorting or capturing first")
+    engine.learn_belt(True)
+    return {"message": "Let the empty belt go round once, then stop", "belt_marks": belt_marks_status(engine)}
+
+@app.post("/inference/belt/learn/stop")
+def stop_learning_belt():
+    """Stop learning. What was found is not counted as a brick from now on."""
+    from inference import get_inference_engine
+
+    engine = get_inference_engine()
+    engine.learn_belt(False)
+    return {"message": f"{len(engine.belt_marks)} marks on the belt are known and will not be counted",
+            "belt_marks": belt_marks_status(engine)}
+
+@app.delete("/inference/belt/learn")
+def forget_belt():
+    """Forget all marks, for example after changing the belt or moving the camera."""
+    from inference import get_inference_engine
+
+    engine = get_inference_engine()
+    engine.learn_belt(False)
+    engine.belt_marks.clear()
+    return {"message": "All marks forgotten", "belt_marks": belt_marks_status(engine)}
+
+def belt_marks_status(engine):
+    return {"count": len(engine.belt_marks), "learning": engine.belt_marks.learning}
+
 @app.post("/inference/color/calibrate")
 def calibrate_color():
     """
@@ -719,6 +761,7 @@ def get_calibration_status():
         "frame_width_mm": engine.belt_camera.frame_width_mm,
         "camera_elevation": engine.belt_camera.elevation,
         "camera": camera_status(engine),
+        "belt_marks": belt_marks_status(engine),
         "color": color_status(engine),
         "detector_info": calibration_info
     }

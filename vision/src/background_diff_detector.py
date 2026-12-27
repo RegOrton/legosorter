@@ -58,6 +58,7 @@ class BackgroundDiffDetector:
 
         self.bg_frame = None  # Reference background frame
         self._background = None  # The same, smoothed
+        self._belt_edges = None  # How sharp the edges are that belong to the belt
         self.is_calibrated = False
 
         # Morphological kernel for noise reduction
@@ -83,6 +84,7 @@ class BackgroundDiffDetector:
         # Store a copy of the frame as reference
         self.bg_frame = frame.copy().astype(np.float32)
         self._background = None
+        self._belt_edges = None
         self.is_calibrated = True
         logger.info(f"Background calibrated: {frame.shape}")
 
@@ -134,14 +136,36 @@ class BackgroundDiffDetector:
 
         size = max(int(h * 0.02) | 1, 5)
         join = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
-        joined = cv2.morphologyEx(cv2.max(clear, faint), cv2.MORPH_CLOSE, join)
+        solid = cv2.max(clear, faint)
+        # A white brick on a white belt shows little more than its edges: what they enclose belongs to it
+        joined = cv2.morphologyEx(cv2.max(solid, self._new_edges(gray, (left, top, right, bottom))), cv2.MORPH_CLOSE, join)
+        outlines = cv2.findContours(joined, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
+        cv2.drawContours(joined, outlines, -1, 255, cv2.FILLED)
         side = max(int(round(h * self.min_side_percent)) | 1, 5)
-        joined = cv2.morphologyEx(joined, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (side, side)))
+        thick = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (side, side))
+        joined = cv2.morphologyEx(joined, cv2.MORPH_OPEN, thick)
+        joined = cv2.erode(joined, np.ones((5, 5), np.uint8))  # an edge is found two pixels to either side of it
+        joined = cv2.max(joined, cv2.morphologyEx(cv2.morphologyEx(solid, cv2.MORPH_CLOSE, join), cv2.MORPH_OPEN, thick))
         count, labels = cv2.connectedComponents(joined)
         keep = np.zeros(count, np.uint8)
         keep[labels[clear > 0]] = 255
         keep[0] = 0
         return keep[labels]
+
+    def _new_edges(self, gray: np.ndarray, belt_box: Tuple[int, int, int, int]) -> np.ndarray:
+        """Sharp edges that the empty belt does not have there. A shadow has none."""
+        small = np.ones((3, 3), np.uint8)
+        if self._belt_edges is None:
+            edges = cv2.morphologyEx(cv2.cvtColor(self._background, cv2.COLOR_BGR2GRAY), cv2.MORPH_GRADIENT, small)
+            self._belt_edges = cv2.dilate(edges, np.ones((7, 7), np.uint8))  # the camera may shake a little
+        edges = cv2.subtract(cv2.morphologyEx(gray, cv2.MORPH_GRADIENT, small), self._belt_edges)
+        left, top, right, bottom = belt_box
+        belt = edges[top:bottom, left:right]
+        noise = float(np.percentile(belt[::4, ::4], 90))
+        sharp = np.zeros_like(edges)
+        sharp[top:bottom, left:right] = cv2.threshold(belt, max(self.diff_threshold * 0.12, 2.5 * noise), 255,
+                                                      cv2.THRESH_BINARY)[1]
+        return sharp
 
     def belt_box(self, width: int, height: int) -> Tuple[int, int, int, int]:
         """The belt region in pixels: left, top, right, bottom."""
@@ -395,7 +419,7 @@ class BackgroundDiffDetector:
 
             # Load numpy array
             self.bg_frame = np.load(str(calib_path))
-            self._background = None
+            self._background = self._belt_edges = None
             self.is_calibrated = True
             logger.info(f"Loaded calibration from {calib_path}, shape: {self.bg_frame.shape}")
             return True

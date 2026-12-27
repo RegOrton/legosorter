@@ -174,6 +174,7 @@ class Track(Sightings):
         self.still_frames = 1
         self.still_since = self.center  # where it was when it last moved
         self.classified = False
+        self.is_belt = False  # set by the engine: a seam or flap of the belt, see belt_marks.py
         self.cut_off = CutOffSightings(track_id, middle)  # only used while it was never fully visible
 
     def predicted(self):

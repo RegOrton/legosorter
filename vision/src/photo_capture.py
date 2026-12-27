@@ -116,7 +116,7 @@ class PhotoCapture:
     def _save(self, track_id):
         track, taken = self._tracks.pop(track_id), self._pictures.pop(track_id, [])
         # `classified` means the engine would have counted this as a brick, not as flicker
-        if not track.classified:
+        if not track.classified or track.is_belt:
             return
         if not taken or track.brick_count() > 1:
             self.skipped += 1  # never fully visible, or several bricks in one picture

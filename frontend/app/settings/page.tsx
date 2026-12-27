@@ -29,6 +29,7 @@ export default function SettingsPage() {
     const [centerTolerance, setCenterTolerance] = useState(0.15);
     const [edgeMargin, setEdgeMargin] = useState(20);
 
+    const [beltMarks, setBeltMarks] = useState({ count: 0, learning: false });
     const [shapePart, setShapePart] = useState("3001");
     const [camera, setCamera] = useState<{
         frame_width_mm: number | null, elevation: number | null, calibrating: boolean, message: string | null
@@ -74,6 +75,7 @@ export default function SettingsPage() {
             setFrameWidthMm(data.frame_width_mm ?? null);
             if (data.color) setColor(data.color);
             if (data.camera) setCamera(data.camera);
+            if (data.belt_marks) setBeltMarks(data.belt_marks);
             if (data.camera_elevation) setCameraAngle(String(data.camera_elevation));
             if (data.detector_info?.params) {
                 const params = data.detector_info.params;
@@ -213,6 +215,18 @@ export default function SettingsPage() {
         }, 1000);
         return () => clearInterval(timer);
     }, [camera?.calibrating]);
+
+    const learnBelt = async (method: 'POST' | 'DELETE', path = '') => {
+        setSaveMessage(null);
+        try {
+            const res = await fetch(`${API_URL}/inference/belt/learn${path}`, { method, signal: AbortSignal.timeout(15000) });
+            const data = await res.json();
+            if (res.ok) setBeltMarks(data.belt_marks);
+            setSaveMessage(res.ok ? data.message : "Not started: " + data.detail);
+        } catch (e) {
+            setSaveMessage("Vision API is offline");
+        }
+    };
 
     const calibrateColor = async (method: 'POST' | 'DELETE') => {
         setSaveMessage(null);
@@ -730,6 +744,33 @@ export default function SettingsPage() {
                                 >
                                     📷 Calibrate Background
                                 </button>
+                            </div>
+
+                            <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-6">
+                                <h3 className="text-sm font-medium text-zinc-400 mb-3">SEAMS AND FLAPS OF THE BELT</h3>
+                                <p className="text-sm text-zinc-400 mb-4">
+                                    If the belt has a seam or a loose flap, it can be counted as a brick on every turn. Calibrate
+                                    the background, take all bricks off, start the belt and click below. Stop after one full turn.
+                                </p>
+                                <p className="text-sm text-zinc-300 mb-4">
+                                    {beltMarks.learning ? 'Watching the empty belt' : `${beltMarks.count} marks known`}
+                                </p>
+                                <div className="flex flex-wrap gap-3">
+                                    <button
+                                        onClick={() => learnBelt('POST', beltMarks.learning ? '/stop' : '')}
+                                        className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-bold transition-all"
+                                    >
+                                        {beltMarks.learning ? 'Stop After One Turn' : 'Learn Empty Belt'}
+                                    </button>
+                                    {beltMarks.count > 0 && !beltMarks.learning && (
+                                        <button
+                                            onClick={() => learnBelt('DELETE')}
+                                            className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-4 py-2 rounded-lg text-sm font-bold transition-all"
+                                        >
+                                            Forget Marks
+                                        </button>
+                                    )}
+                                </div>
                             </div>
 
                             <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-6">
