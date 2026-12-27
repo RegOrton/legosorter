@@ -7,7 +7,7 @@ This module provides real-time classification of Lego pieces from the webcam str
 import torch
 import torch.nn as nn
 import torchvision.transforms as transforms
-from model import LegoEmbeddingNet
+from model import LegoEmbeddingNet, load_model
 from background_diff_detector import BackgroundDiffDetector
 import brick_color
 import brick_geometry
@@ -202,9 +202,7 @@ class InferenceEngine:
         self._loaded_files = files  # also when loading fails, so a bad file is not retried on every call
         if files[0]:
             try:
-                model = LegoEmbeddingNet(embedding_dim=128, pretrained=False)
-                model.load_state_dict(torch.load(model_path, map_location=self.device))
-                self.model = model.to(self.device).eval()
+                self.model = load_model(model_path, self.device)
                 if hasattr(self, "belt_marks"):
                     self.belt_marks.model_changed()
                 logger.info(f"Loaded embedding model from {model_path}")

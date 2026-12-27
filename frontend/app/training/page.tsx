@@ -8,6 +8,8 @@ export default function TrainingPage() {
     const [logs, setLogs] = useState<string[]>([]);
     const [settings, setSettings] = useState<any>(null);
     const [calibrationBg, setCalibrationBg] = useState<any>(null);
+    const [level, setLevel] = useState<'standard' | 'hardcore'>('standard');
+    const [estimate, setEstimate] = useState<string | null>(null);
     const pollInterval = useRef<NodeJS.Timeout | null>(null);
 
     const API_URL = "http://localhost:8000";
@@ -62,6 +64,27 @@ export default function TrainingPage() {
         };
     }, []);
 
+    // Hardcore has its own number of epochs
+    const trainingQuery = () =>
+        `level=${level}&batch_size=${settings.batch_size}` + (level === 'standard' ? `&epochs=${settings.epochs}` : '');
+
+    const fetchEstimate = async () => {
+        if (!settings) return;
+        setEstimate("Measuring this machine, some 15 seconds...");
+        try {
+            const res = await fetch(`${API_URL}/train/estimate?${trainingQuery()}`);
+            const data = await res.json();
+            setEstimate(res.ok ? data.text : "No estimate: " + data.detail);
+        } catch (e) {
+            setEstimate("Vision API is offline");
+        }
+    };
+
+    const timeLeft = (seconds: number) => {
+        const minutes = Math.max(Math.round(seconds / 60), 1);
+        return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
+    };
+
     const startTraining = async () => {
         if (!settings) {
             alert("Settings not loaded yet");
@@ -69,7 +92,7 @@ export default function TrainingPage() {
         }
 
         try {
-            const res = await fetch(`${API_URL}/train/start?epochs=${settings.epochs}&batch_size=${settings.batch_size}&dataset=${settings.dataset}`, { method: 'POST' });
+            const res = await fetch(`${API_URL}/train/start?${trainingQuery()}&dataset=${settings.dataset}`, { method: 'POST' });
             if (!res.ok) alert("Failed to start training: " + (await res.json()).detail);
             fetchStatus();
         } catch (e) {
@@ -391,6 +414,40 @@ export default function TrainingPage() {
                                     </div>
                                 </div>
                             </div>
+
+                            {isTraining && status?.seconds_left != null && (
+                                <p className="text-sm text-zinc-300 mb-4">
+                                    {status.phase === 'drawing' ? 'Making drawings. ' : ''}About {timeLeft(status.seconds_left)} to go
+                                </p>
+                            )}
+
+                            {!isTraining && (
+                                <fieldset className="mb-4 space-y-2">
+                                    <legend className="text-xs text-zinc-400 mb-2">Effort</legend>
+                                    {([
+                                        ['standard', 'Standard', 'Good for trying things out and after adding a few photos'],
+                                        ['hardcore', 'Hardcore', 'Larger network, 1500 drawings per part, extra practice on look-alikes. Takes hours, and goes on where it was if interrupted'],
+                                    ] as const).map(([value, name, about]) => (
+                                        <label key={value} className="flex gap-3 items-start bg-zinc-950 border border-zinc-800 rounded-lg p-3 cursor-pointer">
+                                            <input
+                                                type="radio"
+                                                name="level"
+                                                className="mt-1"
+                                                checked={level === value}
+                                                onChange={() => { setLevel(value); setEstimate(null); }}
+                                            />
+                                            <span>
+                                                <span className="block text-sm text-zinc-200">{name}</span>
+                                                <span className="block text-xs text-zinc-400">{about}</span>
+                                            </span>
+                                        </label>
+                                    ))}
+                                    <button onClick={fetchEstimate} className="text-sm text-blue-400 hover:text-blue-300 underline">
+                                        How long will it take?
+                                    </button>
+                                    {estimate && <p className="text-sm text-zinc-300">{estimate}</p>}
+                                </fieldset>
+                            )}
 
                             {status?.result && (
                                 <div className="bg-zinc-950 p-4 rounded-lg border border-zinc-800 mb-4">

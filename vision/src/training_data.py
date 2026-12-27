@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import sqlite3
+import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -255,39 +256,67 @@ def vary_photo(image, rng):
 
 # --- Sources ----------------------------------------------------------------------------------
 
+def drawing_path(cache_dir, part, seed, i):
+    return Path(cache_dir) / part / f"{seed}_{i:03d}.png"
+
+
 def draw_views(part_files, count, seed, cache_dir, progress=None):
     """
-    `count` ray-traced drawings of each part lying on a belt, seen from above.
+    Files with `count` ray-traced drawings of each part lying on a belt, seen from above: {part: [paths]}.
 
-    They are kept in `cache_dir`, so only new parts take time on the next run.
+    They are kept in `cache_dir`, so only new ones take time on the next run.
+
+    Args:
+        progress: Called with (drawings done, drawings needed, part) after each part
     """
     from brick_renderer import Part
 
-    shapes = {}
-
-    def one(job):
-        part, i = job
-        path = Path(cache_dir) / part / f"{seed}_{i:03d}.png"
-        drawing = cv2.imread(str(path), cv2.IMREAD_UNCHANGED) if path.exists() else None
-        if drawing is None:
-            if part not in shapes:
-                shapes[part] = Part(part_files[part], ldraw_dir())
-            drawing = shapes[part].draw(np.random.default_rng([seed, i]))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            unfinished = path.with_suffix(".part.png")
-            cv2.imwrite(str(unfinished), drawing)
-            os.replace(unfinished, path)
-        return drawing
-
-    views = {}
+    views = {part: [drawing_path(cache_dir, part, seed, i) for i in range(count)] for part in part_files}
+    missing = {part: [i for i, path in enumerate(paths) if not path.exists() or not path.stat().st_size]
+               for part, paths in views.items()}
+    done, total = 0, sum(map(len, missing.values()))
     with ThreadPoolExecutor(4) as pool:
-        for n, part in enumerate(part_files):
-            first = one((part, 0))  # loads the shape once, before the threads need it
-            views[part] = [first, *pool.map(one, [(part, i) for i in range(1, count)])]
-            shapes.clear()
-            if progress:
-                progress(n + 1, len(part_files), part)
+        for part, numbers in missing.items():
+            if numbers:
+                shape = Part(part_files[part], ldraw_dir())
+                (Path(cache_dir) / part).mkdir(parents=True, exist_ok=True)
+
+                def draw(i):
+                    unfinished = views[part][i].with_suffix(".part.png")
+                    cv2.imwrite(str(unfinished), shape.draw(np.random.default_rng([seed, i])))
+                    os.replace(unfinished, views[part][i])
+
+                for start in range(0, len(numbers), 50):
+                    chunk = numbers[start:start + 50]
+                    list(pool.map(draw, chunk))
+                    done += len(chunk)
+                    if progress:
+                        progress(done, total, part)
     return views
+
+
+def missing_drawings(parts, count, seed=1):
+    """How many drawings are still to be made."""
+    folder = base_dir("data") / "drawings"
+    return sum(not drawing_path(folder, part, seed, i).exists() for part in parts for i in range(count))
+
+
+def drawing_seconds(part_file, tries=12):
+    """How long one drawing takes on this machine when many are made."""
+    from brick_renderer import Part
+
+    shape = Part(part_file, ldraw_dir())
+    with ThreadPoolExecutor(4) as pool:
+        started = time.time()
+        list(pool.map(lambda i: shape.draw(np.random.default_rng(i)), range(tries)))
+        return (time.time() - started) / tries
+
+
+def read_drawing(path):
+    drawing = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    if drawing is None:
+        raise ValueError(f"Cannot read {path}. Delete it, and it is drawn again")
+    return drawing
 
 
 def load_photos(split, parts, folder="real_photos"):
@@ -381,11 +410,11 @@ class RenderSource:
                 return paste_photo(brick, rng, self.belt)
             return vary_photo(photo, rng)
         views = self.views[part]
-        return paint_drawing(views[rng.integers(len(views))], rng, self.belt)
+        return paint_drawing(read_drawing(views[rng.integers(len(views))]), rng, self.belt)
 
     def test_images(self, part, rng):
         """Images made from drawings the model has not been trained on."""
-        return [paint_drawing(view, rng, self.belt) for view in self.test_views[part]]
+        return [paint_drawing(read_drawing(view), rng, self.belt) for view in self.test_views[part]]
 
     def count(self, part):
         return len(self.views[part]) + sum(len(k.get(part, [])) for k in (self.photos, self.belt_videos, self.belt_photos))

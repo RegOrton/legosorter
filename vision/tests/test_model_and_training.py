@@ -204,3 +204,50 @@ def test_parts_that_turn_up_often_win_close_calls_only(ranking):
     ranking.part_weights = {"1x4": np.log(5)}
     assert ranking._rank_parts(ranking.reference_db["embeddings"][0])[0][0] == "1x4"
     assert ranking._rank_parts(np.eye(128)[2])[0][0] == "plate"
+
+
+@pytest.fixture
+def small_hardcore(ctx):
+    """The hardcore level with few drawings and the small network, so that it takes seconds."""
+    train = ctx.sandbox.load("train")
+    train.LEVELS["hardcore"] = train.Level("small", 16, 2, hard_pairs=True, average=True)
+    return train
+
+
+@pytest.mark.slow
+def test_hardcore_training_goes_on_after_an_interruption(ctx, small_hardcore):
+    train, saved = small_hardcore, ctx.sandbox.output / "models" / "training_state.pt"
+    start(ctx, epochs=30, level="hardcore", limit=64)
+    deadline = time.time() + 200
+    while train.state.epoch < 3 and time.time() < deadline:
+        time.sleep(0.02)
+    train.training_manager.stop_training()
+    state = finish(train)
+    done = len(state.loss_history)
+    assert done >= 2 and saved.exists() and ctx.sandbox.checkpoint.exists()
+    train.LEVELS["hardcore"].epochs = 30
+    state = finish(start(ctx, epochs=30, level="hardcore", limit=64))
+    assert any(f"interrupted after epoch {done}" in m for m in state.logs)
+    assert [h["epoch"] for h in state.loss_history] == list(range(done + 1, 31))
+    assert any(m.startswith("So far:") for m in state.logs) and not saved.exists()
+    assert json.loads(ctx.sandbox.checkpoint.with_suffix(".json").read_text())["level"] == "hardcore"
+
+
+def test_the_engine_reads_either_network(sandbox, tmp_path):
+    model = sandbox.load("model")
+    for network in ("small", "large"):
+        net = model.LegoEmbeddingNet(pretrained=False, network=network).eval()
+        torch.save(net.state_dict(), tmp_path / "m.pth")
+        again = model.load_model(tmp_path / "m.pth")
+        x = torch.randn(1, 3, 224, 224)
+        assert again.network == network and torch.allclose(net(x), again(x), atol=1e-5)
+
+
+def test_estimate(ctx, small_hardcore):
+    train = small_hardcore
+    before = train.estimate("hardcore", parts=ctx.parts[:3])
+    assert before["drawings"] == 48 and before["drawing"] > 0 and before["training"] > 0 and before["epochs"] == 2
+    assert before["text"].startswith("About ") and "48 drawings" in before["text"]
+    twice = train.estimate("hardcore", epochs=200, parts=ctx.parts[:3])
+    assert twice["training"] > 20 * before["training"]
+    assert train.duration(12000) == "3 h 20 min" and train.duration(5) == "1 min"

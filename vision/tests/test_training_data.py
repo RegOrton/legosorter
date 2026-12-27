@@ -122,7 +122,7 @@ def test_drawings_are_cached_and_some_are_kept_for_testing(ctx, data, source, mo
     assert len(source.views[part]) == 4 and len(source.test_views[part]) == 12
     monkeypatch.setattr(ctx.sandbox.load("brick_renderer"), "Part", None)  # drawing again would fail
     again = data.RenderSource(source.parts, views=16)
-    assert np.array_equal(again.views[part][0], source.views[part][0])
+    assert again.views[part] == source.views[part]
 
 
 def test_real_photos_are_mixed_in_for_the_parts_that_have_them(ctx, data):

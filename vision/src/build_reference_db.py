@@ -67,11 +67,10 @@ def save_reference_db(path, parts, embeddings, samples_per_part=SAMPLES_PER_PART
 def build_reference_database(parts, model_path, output_path, samples_per_part=SAMPLES_PER_PART):
     """Build and save the database for an existing model. Returns {'part_ids', 'embeddings'}."""
     import torch
-    from model import LegoEmbeddingNet
+    from model import load_model
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = LegoEmbeddingNet(embedding_dim=128, pretrained=False).to(device)
-    model.load_state_dict(torch.load(model_path, map_location=device))
+    model = load_model(model_path, device)
     source = RenderSource(parts, progress=lambda n, total, part: logger.info(f"Rendered {part} ({n}/{total})"))
     embeddings = reference_embeddings(model, source, device, samples_per_part)
     save_reference_db(output_path, source.parts, embeddings, samples_per_part)

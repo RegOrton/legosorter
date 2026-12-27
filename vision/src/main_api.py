@@ -295,19 +295,21 @@ def reset_settings():
     return {"message": "Settings reset to defaults", "settings": settings_manager.get_all()}
 
 @app.post("/train/start")
-def start_training(epochs: int = 30, batch_size: int = 48, dataset: str = "ldview"):
+def start_training(epochs: int = None, batch_size: int = 48, dataset: str = "ldview", level: str = "standard"):
     """
     Start training with specified dataset.
 
     Args:
-        epochs: Number of training epochs
+        epochs: Number of training epochs (default: 30, or 150 for hardcore)
         batch_size: Training batch size
         dataset: "ldview" (ray-traced drawings plus real photos, recommended), "ldraw" (Python software renderer)
             or "rebrickable" (Rebrickable pictures)
+        level: "standard" or "hardcore": a larger network, 1500 drawings per part and extra practice on parts that are
+            mixed up. Takes hours, see /train/estimate. If it is interrupted, the same call goes on where it was
 
     The parts to learn come from the "parts" setting. The live engine switches to the new model when training ends.
     """
-    from train import DATASET_LDRAW, DATASET_REBRICKABLE, DATASET_LDVIEW
+    from train import DATASET_LDRAW, DATASET_REBRICKABLE, DATASET_LDVIEW, LEVELS
 
     # Map dataset string to constant
     dataset_map = {
@@ -319,15 +321,33 @@ def start_training(epochs: int = 30, batch_size: int = 48, dataset: str = "ldvie
     if dataset not in dataset_map:
         raise HTTPException(status_code=400, detail=f"Invalid dataset. Must be one of: {list(dataset_map)}")
 
+    if level not in LEVELS:
+        raise HTTPException(status_code=400, detail=f"Invalid level. Must be one of: {list(LEVELS)}")
+
     success, msg = training_manager.start_training(
         epochs=epochs,
         batch_size=batch_size,
         dataset_type=dataset_map[dataset],
-        parts=get_settings_manager().get("parts")
+        parts=get_settings_manager().get("parts"),
+        level=level
     )
     if not success:
         raise HTTPException(status_code=400, detail=msg)
     return {"message": msg}
+
+@app.get("/train/estimate")
+def estimate_training(level: str = "standard", epochs: int = None, batch_size: int = 48):
+    """How long training with the ldview dataset would take on this machine. Measures for some 15 seconds."""
+    from train import LEVELS, estimate
+
+    if level not in LEVELS:
+        raise HTTPException(status_code=400, detail=f"Invalid level. Must be one of: {list(LEVELS)}")
+    if state.is_running:
+        raise HTTPException(status_code=400, detail="Training is running. Its status says how long it still takes")
+    try:
+        return estimate(level, epochs, batch_size, get_settings_manager().get("parts"))
+    except (ValueError, RuntimeError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/train/stop")
 def stop_training():
@@ -358,6 +378,8 @@ def get_status():
         "is_running": state.is_running,
         "epoch": state.epoch,
         "total_epochs": state.total_epochs,
+        "phase": state.phase,
+        "seconds_left": state.seconds_left,
         "loss": state.loss,
         "logs": state.logs[-10:], # Return last 10 logs
         "images": state.latest_images,
