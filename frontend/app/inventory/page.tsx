@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 
 const API_URL = "http://localhost:8000";
 
-type Part = { part: string; name: string | null; count: number; unsure: number; boxes: { box: number; count: number }[] };
-type Item = { id: number; box: number; part: string; name: string | null; unsure: number; confidence: number; has_image: number };
+type Part = { part: string; name: string | null; color: string | null; count: number; unsure: number; boxes: { box: number; count: number }[] };
+type Item = { id: number; box: number; part: string; name: string | null; color: string | null; unsure: number; confidence: number; has_image: number };
 type Box = { id: number; count: number; capacity: number; status: string };
 type Plan = { boxes: { box: number; items: Item[] }[]; missing: Record<string, number> };
 type Sorting = {
@@ -32,20 +32,23 @@ async function call(path: string, method = 'GET', body?: unknown) {
     return data;
 }
 
-/** Reads "3001 x2, 3020" as { "3001": 2, "3020": 1 }. */
+/** Reads "3001 red x2, 3020" as { "3001 red": 2, "3020": 1 }. */
 function parseList(text: string) {
     const wanted: Record<string, number> = {};
     for (const line of text.split(/[\n,;]+/)) {
-        const match = line.trim().match(/^([A-Za-z0-9_-]+)(?:\s+x?\s*(\d+))?$/);
-        if (match) wanted[match[1]] = (wanted[match[1]] ?? 0) + Number(match[2] ?? 1);
-        else if (line.trim()) throw new Error(`Cannot read "${line.trim()}". Write a part number and how many, such as 3001 x2`);
+        const match = line.trim().match(/^([A-Za-z0-9_-]+(?:\s+[A-Za-z]{2,})*)(?:\s+x?\s*(\d+))?$/);
+        const key = match?.[1].replace(/\s+/g, " ").toLowerCase();
+        if (match && key) wanted[key] = (wanted[key] ?? 0) + Number(match[2] ?? 1);
+        else if (line.trim()) throw new Error(`Cannot read "${line.trim()}". Write a part number, a colour if it matters, and how many, such as 3001 red x2`);
     }
     return wanted;
 }
 
+const label = (i: { part: string; color: string | null }) => i.color ? `${i.part} ${i.color}` : i.part;
+
 function Picture({ item }: { item: Item }) {
     return item.has_image
-        ? <img src={`${API_URL}/inventory/items/${item.id}/image`} alt={`Brick recorded as ${item.part}`} className="w-full aspect-square object-cover" />
+        ? <img src={`${API_URL}/inventory/items/${item.id}/image`} alt={`Brick recorded as ${label(item)}`} className="w-full aspect-square object-cover" />
         : <div className="w-full aspect-square flex items-center justify-center text-xs text-zinc-500">No picture</div>;
 }
 
@@ -103,8 +106,9 @@ export default function InventoryPage() {
     });
 
     const correct = (item: Item) => {
-        const part = window.prompt("Right part number for this brick:", item.part === "Unknown" ? "" : item.part);
-        if (part?.trim()) act(() => call(`/inventory/items/${item.id}/correct`, 'POST', { part: part.trim() }));
+        const answer = window.prompt("Right part number and colour for this brick, such as 3001 red:", item.part === "Unknown" ? "" : label(item));
+        const [part, ...color] = (answer ?? "").trim().split(/\s+/);
+        if (part) act(() => call(`/inventory/items/${item.id}/correct`, 'POST', { part, color: color.join(" ") || undefined }));
     };
 
     const total = parts.reduce((n, p) => n + p.count, 0);
@@ -161,9 +165,9 @@ export default function InventoryPage() {
 
                     <section className={card}>
                         <h3 className="font-bold mb-1">Collect a list of parts</h3>
-                        <p className="text-sm text-zinc-400 mb-4">One part per line, with how many. You get the fewest boxes to open.</p>
+                        <p className="text-sm text-zinc-400 mb-4">One part per line, with a colour if it matters, and how many. You get the fewest boxes to open.</p>
                         <label htmlFor="list" className="sr-only">Parts to collect</label>
-                        <textarea id="list" rows={3} value={list} onChange={(e) => setList(e.target.value)} placeholder={"3001 x4\n3020"} className={`${input} w-full font-mono mb-3`} />
+                        <textarea id="list" rows={3} value={list} onChange={(e) => setList(e.target.value)} placeholder={"3001 red x4\n3020"} className={`${input} w-full font-mono mb-3`} />
                         <button
                             onClick={() => act(async () => setPlan(await call('/inventory/plan', 'POST', { parts: parseList(list) })))}
                             className="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-lg text-sm font-bold"
@@ -176,7 +180,7 @@ export default function InventoryPage() {
                                     <li key={step.box} className="flex justify-between items-center gap-3 border-t border-zinc-800 pt-2">
                                         <span>
                                             <b>Box {step.box}:</b>{' '}
-                                            {Object.entries(step.items.reduce<Record<string, number>>((n, i) => ({ ...n, [i.part]: (n[i.part] ?? 0) + 1 }), {}))
+                                            {Object.entries(step.items.reduce<Record<string, number>>((n, i) => ({ ...n, [label(i)]: (n[label(i)] ?? 0) + 1 }), {}))
                                                 .map(([part, n]) => `${n} × ${part}`).join(', ')}
                                             {step.items.some((i) => i.unsure) && <span className="text-amber-300"> (some unsure)</span>}
                                         </span>
@@ -202,8 +206,8 @@ export default function InventoryPage() {
                 <section className={card}>
                     <div className="flex flex-wrap justify-between items-end gap-4 mb-4">
                         <div>
-                            <label htmlFor="search" className="text-xs text-zinc-400 block mb-1">Search by number or name</label>
-                            <input id="search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="2x4 plate" className={`${input} w-72`} />
+                            <label htmlFor="search" className="text-xs text-zinc-400 block mb-1">Search by colour, number or name</label>
+                            <input id="search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="red 2x4" className={`${input} w-72`} />
                         </div>
                         <div className="flex items-center gap-3 text-sm text-zinc-400">
                             {total} bricks, {parts.length} kinds
@@ -217,18 +221,19 @@ export default function InventoryPage() {
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="text-left text-xs text-zinc-400">
-                                        <th className="pb-2">Part</th><th className="pb-2">Name</th><th className="pb-2 text-right">In stock</th><th className="pb-2 pl-6">Boxes</th>
+                                        <th className="pb-2">Part</th><th className="pb-2">Name</th><th className="pb-2">Colour</th><th className="pb-2 text-right">In stock</th><th className="pb-2 pl-6">Boxes</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {parts.map((p) => (
-                                        <tr key={p.part} className="border-t border-zinc-800">
+                                        <tr key={label(p)} className="border-t border-zinc-800">
                                             <td className="py-2">
-                                                <button className="font-mono text-emerald-400 hover:underline" onClick={() => setView({ title: `${p.part} ${p.name ?? ''}`, query: `part=${encodeURIComponent(p.part)}` })}>
+                                                <button className="font-mono text-emerald-400 hover:underline" onClick={() => setView({ title: [p.part, p.name, p.color].filter(Boolean).join(' '), query: `part=${encodeURIComponent(p.part)}&color=${encodeURIComponent(p.color ?? '')}` })}>
                                                     {p.part}
                                                 </button>
                                             </td>
                                             <td className="py-2 text-zinc-300">{p.name ?? '–'}</td>
+                                            <td className="py-2 text-zinc-300">{p.color ?? 'not known'}</td>
                                             <td className="py-2 text-right">{p.count}{p.unsure > 0 && <span className="text-amber-300"> ({p.unsure} unsure)</span>}</td>
                                             <td className="py-2 pl-6 text-zinc-300">{p.boxes.map((b) => `${b.box} (${b.count})`).join(', ')}</td>
                                         </tr>
@@ -252,7 +257,7 @@ export default function InventoryPage() {
                                 <div key={item.id} className={`bg-zinc-950 rounded-lg border overflow-hidden ${item.unsure ? 'border-amber-500/60' : 'border-zinc-800'}`}>
                                     <Picture item={item} />
                                     <div className="p-2 text-xs space-y-2">
-                                        <div><b className="font-mono">{item.part}</b> in box {item.box}{item.unsure ? <span className="text-amber-300"> unsure</span> : null}</div>
+                                        <div><b className="font-mono">{item.part}</b> {item.color} in box {item.box}{item.unsure ? <span className="text-amber-300"> unsure</span> : null}</div>
                                         <div className="flex flex-wrap gap-1">
                                             {item.unsure && item.part !== "Unknown" ? (
                                                 <button className={quiet} onClick={() => act(() => call(`/inventory/items/${item.id}/correct`, 'POST', { part: item.part }))}>Right</button>

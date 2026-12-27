@@ -345,6 +345,7 @@ export default function Home() {
               <div className="absolute top-4 right-4 z-20 bg-black/70 backdrop-blur-md rounded-lg border border-zinc-700 p-3 min-w-[200px]">
                 <div className="text-xs text-zinc-400 mb-1">Detected:</div>
                 <div className="text-lg font-bold text-white mb-1">{classification.class_name}</div>
+                {classification.color && <div className="text-xs text-zinc-300 mb-1">{classification.color}</div>}
                 {classification.size_mm && (
                   <div className="text-xs text-zinc-400 mb-1 font-mono">{classification.size_mm[0]} × {classification.size_mm[1]} mm</div>
                 )}

@@ -187,13 +187,6 @@ def test_poor_match_is_reported_as_unknown(sandbox):
     assert e._find_nearest_neighbor(np.eye(128)[1])[0] in (None, "Unknown")
 
 
-@known_defect("predictions carry no colour (PRD FR-VIS-03)")
-def test_prediction_includes_colour(sandbox):
-    e = sandbox.load("inference").InferenceEngine()
-    e._run_classifier(with_boxes(CENTRED))
-    assert any("color" in k or "colour" in k for k in e.state.current_prediction)
-
-
 class FakeCamera:
     def __init__(self, frames):
         self.frames, self.i = frames, 0

@@ -1,10 +1,11 @@
 """HTTP endpoints for sorting into boxes and finding parts again."""
 
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
+from brick_color import NAMES, colors_called
 from inventory import Sorter, get_inventory
 from training_data import PART_ID
 
@@ -18,10 +19,11 @@ class Items(BaseModel):
 
 class Correction(BaseModel):
     part: str
+    color: Optional[str] = Field(None, description="LEGO colour name. Leave out to keep the one recorded")
 
 
 class Wanted(BaseModel):
-    parts: Dict[str, int] = Field(description="Part number to how many, such as {'3001': 2}")
+    parts: Dict[str, int] = Field(description="Part number, with a colour if it matters, to how many: {'3001': 2, '3001 red': 1}")
 
 
 def _engine():
@@ -77,7 +79,7 @@ def sorting_status():
 
 @router.get("/inventory")
 def search(q: str = ""):
-    """Parts in stock whose number or name contains every word of q, with their boxes."""
+    """Bricks in stock that match every word of q by number, name or colour ('red 2x4'), with their boxes."""
     return {"parts": get_inventory().search(q)}
 
 
@@ -93,8 +95,15 @@ def close_box():
 
 
 @router.get("/inventory/items")
-def items(box: int = None, part: str = None, unsure: bool = False, limit: int = 200):
-    return {"items": get_inventory().items(box, part, unsure, min(max(limit, 1), 1000))}
+def items(box: int = None, part: str = None, unsure: bool = False, limit: int = 200, color: str = None):
+    """Single bricks. An empty `color` gives those without a recorded colour."""
+    return {"items": get_inventory().items(box, part, unsure, min(max(limit, 1), 1000), color)}
+
+
+@router.get("/inventory/colors")
+def colors():
+    """Names of the colours that are recognised."""
+    return {"colors": NAMES}
 
 
 @router.get("/inventory/items/{item}/image")
@@ -108,7 +117,10 @@ def item_image(item: int):
 @router.post("/inventory/plan")
 def plan(wanted: Wanted):
     """Which boxes to open for a list of parts, as few as possible."""
-    return get_inventory().plan(wanted.parts)
+    try:
+        return get_inventory().plan(wanted.parts)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/inventory/remove")
@@ -125,9 +137,16 @@ def put_back(returned: Items):
 
 @router.post("/inventory/items/{item}/correct")
 def correct(item: int, correction: Correction):
-    """Set the right part number for a brick, or confirm the one it has."""
+    """Set the right part number and colour for a brick, or confirm what it has."""
     if not PART_ID.match(correction.part):
         raise HTTPException(status_code=400, detail="That is not a part number")
-    if not get_inventory().correct(item, correction.part):
+    color = None
+    if correction.color:
+        options = colors_called(correction.color)
+        if len(options) != 1:
+            raise HTTPException(status_code=400, detail=f"Which colour: {', '.join(options)}?" if options
+                                else f"'{correction.color}' is not a colour that is recognised")
+        color = options[0]
+    if not get_inventory().correct(item, correction.part, color):
         raise HTTPException(status_code=404, detail="No such brick")
-    return {"message": f"Recorded as {correction.part}"}
+    return {"message": f"Recorded as {correction.part}{' ' + color if color else ''}"}

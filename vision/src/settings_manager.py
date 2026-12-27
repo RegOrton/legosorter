@@ -29,6 +29,7 @@ DEFAULT_SETTINGS = {
     "frame_width_mm": None,  # belt width across the middle of the picture; None ignores brick size
     "camera_elevation": None,  # camera angle above the belt in degrees, 90 is straight down; None if not known
     "camera_field_of_view": 60,  # degrees the picture covers from left to right
+    "white_brick": None,  # light on a white brick compared with the belt (RGB); None takes the belt for white
     "video_file": None,
     "video_playback_speed": 1.0,
     # Detector parameters

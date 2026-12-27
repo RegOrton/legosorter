@@ -589,6 +589,44 @@ def forget_size():
     get_settings_manager().set("frame_width_mm", None)
     return {"message": "Brick size is no longer used", "frame_width_mm": None}
 
+@app.post("/inference/color/calibrate")
+def calibrate_color():
+    """
+    Learn the light from one white brick, so that colours are right on a belt that is not white.
+
+    Put the brick anywhere on the otherwise empty belt and call this. A white belt does not need it.
+    """
+    from inference import get_inference_engine
+
+    cam = get_camera()
+    if cam is None:
+        raise HTTPException(status_code=400, detail="Camera not available")
+    frames = [frame for ok, frame in (cam.get_frame() for _ in range(5)) if ok and frame is not None]
+    if not frames:
+        raise HTTPException(status_code=400, detail="Could not capture a frame from the camera")
+    engine = get_inference_engine()
+    success, message = engine.calibrate_color(frames)
+    if not success:
+        raise HTTPException(status_code=400, detail=message)
+    get_settings_manager().set("white_brick", engine.white_brick)
+    return {"message": message, "color": color_status(engine)}
+
+@app.delete("/inference/color/calibrate")
+def forget_white_brick():
+    """Take the belt itself for white again."""
+    from inference import get_inference_engine
+
+    engine = get_inference_engine()
+    engine.white_brick = None
+    get_settings_manager().set("white_brick", None)
+    return {"message": "The belt itself is taken for white", "color": color_status(engine)}
+
+def color_status(engine):
+    """How brick colours are judged: 'white_brick', 'white_belt' or 'off'."""
+    if engine.white_brick:
+        return "white_brick"
+    return "white_belt" if engine.belt_light and engine.belt_light.known else "off"
+
 @app.post("/inference/recalibrate")
 def recalibrate_background():
     """
@@ -620,6 +658,7 @@ def get_calibration_status():
         "calibration_status": engine.state.calibration_status,
         "frame_width_mm": engine.belt_camera.frame_width_mm,
         "camera_elevation": engine.belt_camera.elevation,
+        "color": color_status(engine),
         "detector_info": calibration_info
     }
 

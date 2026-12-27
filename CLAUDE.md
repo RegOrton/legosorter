@@ -155,7 +155,8 @@ curl -X POST "http://localhost:8000/inventory/plan" -H "Content-Type: applicatio
 - Every brick that is counted is recorded, because it falls into the box either way. Below `min_confidence` (setting, 0.8), or if it could not be classified, it is marked unsure, to be checked by its picture.
 - `plan` opens as few boxes as it can. Box 1 counts as nearest.
 - Rows are never deleted: taking a brick out sets `removed_at`, correcting it keeps the first guess in `seen_as`.
-- Colour is not recorded yet.
+- Bricks are recorded with their colour. Search by words (`q=red 2x4`), and put a colour after a part number to plan by it: `{"3001 red": 4, "3020": 1}`. A brick whose colour is doubtful is marked unsure.
+- Records from before colours were known are kept, without a colour.
 
 ### Testing and Validation
 
@@ -243,6 +244,15 @@ curl -X POST "http://localhost:8000/inference/size/calibrate?part=3001&elevation
 - Size and looks are combined as probabilities. Size alone never rules a part out.
 - It cannot separate parts with the same outline. A 2x4 tile upside down looks like a 2x4 plate from any angle.
 
+#### Brick Colour
+
+Names each brick's colour (`brick_color.py`, 34 solid LEGO colours). It needs no training: the colour in the picture is divided by the light on the belt, and compared with the official colours.
+
+- **White belt**: works as soon as the background is calibrated.
+- **Any other belt**: put one white brick in view and use Settings > Detector > Calibrate With White Brick, or `curl -X POST "http://localhost:8000/inference/color/calibrate"`. It is the setting `white_brick`; repeat it when the lighting or camera settings change. Until then a dark belt gives no colour.
+- The colour is the median over all frames in which the brick is fully visible, taken from its rim. A brick at the edge of the belt that is never fully visible gets a colour too, but is marked unsure.
+- Checked by eye on real belt videos, for bricks that were fully visible: 54 of 62 bricks and 47 of 55 gears and wheels that the method was tuned on, and 64 of 89 other gears and wheels. Weak spots: small glossy black parts often come out as Dark Bluish Gray, and shaded white bricks as Tan or Light Bluish Gray. Transparent, metallic and printed bricks are not handled.
+
 **Switch modes**:
 ```bash
 # Auto mode (detects centered objects automatically)
@@ -278,6 +288,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`inference.py`** - Real-time inference engine: detect, track, crop, then nearest-neighbor search
 - **`brick_tracker.py`** - Follows each brick across the view, so it is classified once, from two angles where possible
 - **`brick_size.py`** - Measures a brick and compares it with the sizes each part can have
+- **`brick_color.py`** - Names a brick's colour whatever the light, and understands colour words
 - **`background_diff_detector.py`** - Background subtraction detector for object detection with calibration persistence
 - **`preprocessor.py`** - Image preprocessing utilities
 - **`ingest_rebrickable.py`** - Downloads LEGO part images from Rebrickable API
@@ -578,12 +589,12 @@ Completed:
 - ✅ Video streaming endpoints
 - ✅ Settings management API
 - ✅ Inventory in SQLite, with box filling, search and picking plans
+- ✅ Colour recognition
 
 In Progress:
 - 🚧 Inference engine refinement
 
 Planned:
-- Colour recognition
 - Phase 3: Developer mode for the hardware
 - Phase 4: Hardware interface (Raspberry Pi GPIO, motors, servos)
 

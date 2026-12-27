@@ -108,6 +108,64 @@ def test_plan_prefers_bricks_it_is_sure_about(stock):
     assert [i["id"] for s in stock.plan({"3001": 1})["boxes"] for i in s["items"]] == [sure]
 
 
+def test_search_by_colour(stock):
+    for part, color in (("3001", "Red"), ("3001", "Red"), ("3001", "Dark Red"), ("3001", "Reddish Brown"),
+                        ("3020", "Red"), ("3020", "Light Bluish Gray"), ("3003", None)):
+        stock.add(part, color=color)
+
+    def found(text):
+        return {(p["part"], p["color"], p["count"]) for p in stock.search(text)}
+
+    assert found("red 2x4") == {("3001", "Red", 2), ("3001", "Dark Red", 1), ("3020", "Red", 1)}
+    assert found("dark red") == {("3001", "Dark Red", 1)} and found("brown brick") == {("3001", "Reddish Brown", 1)}
+    assert found("grey") == found("gray plate") == {("3020", "Light Bluish Gray", 1)}
+    assert found("3003") == {("3003", None, 1)} and found("blue") == set()
+    assert {i["color"] for i in stock.items(part="3001", color="Red")} == {"Red"} and len(stock.items(color="")) == 1
+
+
+def test_plan_by_colour(stock):
+    [red, blue, dark, plain] = [stock.add("3001", color=c)["item"] for c in ("Red", "Blue", "Dark Blue", None)]
+
+    def picked(wanted):
+        plan = stock.plan(wanted)
+        return {i["id"] for s in plan["boxes"] for i in s["items"]}, plan["missing"]
+
+    assert picked({"3001 red": 1}) == ({red}, {}) and picked({"3001 blue": 2}) == ({blue}, {"3001 blue": 1})
+    # "any" must not take the only red one, whichever is asked for first, and no brick counts twice
+    assert picked({"3001": 1, "3001 red": 1})[0] >= {red}
+    assert picked({"3001": 9, "3001 Red": 2}) == ({red, blue, dark, plain}, {"3001": 6, "3001 Red": 1})
+    with pytest.raises(ValueError, match="see-through"):
+        stock.plan({"3001 see-through": 1})
+
+
+def test_correcting_the_colour_keeps_the_first_guess(stock):
+    item = stock.add("3001", color="Tan", unsure=True)["item"]
+    assert stock.correct(item, "3001") and stock.items()[0]["color"] == "Tan"
+    assert stock.correct(item, "3001", "White") and stock.items()[0]["color"] == "White"
+    assert stock._rows("SELECT seen_color FROM items")[0]["seen_color"] == "Tan"
+
+
+def test_records_from_before_colours_are_kept(module, tmp_path):
+    old = module.sqlite3.connect(tmp_path / "old.db")
+    old.executescript(module.SCHEMA.replace(",\n    color TEXT,\n    seen_color TEXT", ""))
+    old.executescript("""INSERT INTO boxes VALUES (1, 30, 'filling'); INSERT INTO parts VALUES ('3001', 'Brick 2x4');
+                         INSERT INTO items VALUES (7, 1, '3001', '3001', 0.9, 0, NULL, '', NULL);""")
+    assert len(old.execute("SELECT * FROM items").fetchone()) == 9
+    old.close()
+    for _ in range(2):  # opening it again must work too
+        inv = module.Inventory(tmp_path / "old.db")
+        assert [(i["id"], i["color"]) for i in inv.items()][-1] == (7, None)
+        inv.add("3001", color="Red")
+        inv.close()
+
+
+def test_a_doubtful_colour_is_marked_for_checking(module, stock):
+    sorter = module.Sorter(stock, 0.8)
+    for color, margin in (("Red", 0.9), ("Tan", 0.05), (None, None)):
+        sorter.add({"class_name": "3001", "confidence": 0.95, "color": color, "color_margin": margin}, b"")
+    assert [(i["color"], i["unsure"]) for i in reversed(stock.items())] == [("Red", 0), ("Tan", 1), (None, 0)]
+
+
 def test_several_threads_lose_nothing(stock):
     threads = [threading.Thread(target=fill, args=(stock, *["3001"] * 20)) for _ in range(5)]
     [t.start() for t in threads]

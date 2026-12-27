@@ -5,9 +5,10 @@ Bricks of any kind go into the box being filled. When it holds its limit, the ne
 goes into another box. This records every brick, so that parts can be found again.
 
 A brick is never deleted from the records. Taking it out sets `removed_at`, and correcting
-its part keeps what it was first recorded as in `seen_as`.
+its part or colour keeps what it was first recorded as in `seen_as` and `seen_color`.
 """
 
+import itertools
 import logging
 import re
 import sqlite3
@@ -16,10 +17,13 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from brick_color import colors_called
+
 logger = logging.getLogger(__name__)
 
 BOX_CAPACITY = 30
 UNKNOWN = "Unknown"
+MIN_COLOR_MARGIN = 0.2  # below this, one colour in three was wrong on real belt videos
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS boxes (
@@ -38,7 +42,9 @@ CREATE TABLE IF NOT EXISTS items (
     unsure INTEGER NOT NULL,
     image BLOB,
     added_at TEXT NOT NULL,
-    removed_at TEXT
+    removed_at TEXT,
+    color TEXT,
+    seen_color TEXT
 );
 CREATE INDEX IF NOT EXISTS items_present_by_part ON items (part_id) WHERE removed_at IS NULL;
 CREATE INDEX IF NOT EXISTS items_present_by_box ON items (box_id) WHERE removed_at IS NULL;
@@ -48,6 +54,22 @@ CREATE INDEX IF NOT EXISTS items_present_by_box ON items (box_id) WHERE removed_
 def tidy(text):
     """'Brick  2 x  4' and 'brick 2 x 4' both contain '2x4' after this."""
     return re.sub(r"(?<=\d) *[xX×] *(?=\d)", "x", " ".join(text.split()))
+
+
+def parse_wanted(text):
+    """
+    Read a part number that may be followed by a colour, such as '3001' or '3001 red'.
+
+    Returns:
+        Tuple of (part number, list of colours that will do, or None for any)
+    """
+    part, _, color = text.strip().partition(" ")
+    if not color.strip():
+        return part, None
+    colors = colors_called(color)
+    if not colors:
+        raise ValueError(f"'{color.strip()}' is not a colour that is recognised")
+    return part, colors
 
 
 def _now():
@@ -74,6 +96,11 @@ class Inventory:
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA foreign_keys = ON")
         self._db.executescript(SCHEMA)
+        with self._change() as db:  # records from before colours were known
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(items)")}
+            for column in ("color", "seen_color"):
+                if column not in columns:
+                    db.execute(f"ALTER TABLE items ADD COLUMN {column} TEXT")
 
     def close(self):
         with self._lock:
@@ -117,7 +144,7 @@ class Inventory:
     def _count(self, db, box):
         return db.execute("SELECT COUNT(*) FROM items WHERE box_id = ? AND removed_at IS NULL", (box,)).fetchone()[0]
 
-    def add(self, part, confidence=1.0, unsure=False, image=None):
+    def add(self, part, confidence=1.0, unsure=False, image=None, color=None):
         """
         Record a brick in the box being filled.
 
@@ -128,9 +155,9 @@ class Inventory:
         with self._change() as db:
             self._add_part(db, part)
             box = self._box_to_fill(db)
-            item = db.execute("""INSERT INTO items (box_id, part_id, seen_as, confidence, unsure, image, added_at)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                              (box, part, part, confidence, bool(unsure), image, _now())).lastrowid
+            item = db.execute("""INSERT INTO items (box_id, part_id, seen_as, confidence, unsure, image, added_at,
+                                                    color, seen_color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                              (box, part, part, confidence, bool(unsure), image, _now(), color, color)).lastrowid
             capacity = db.execute("SELECT capacity FROM boxes WHERE id = ?", (box,)).fetchone()[0]
             full = self._count(db, box) >= capacity
             next_box = box
@@ -162,38 +189,42 @@ class Inventory:
 
     def search(self, text=""):
         """
-        Parts in stock whose number or name contains every word of `text`.
+        Bricks in stock, by part and colour, that match every word of `text`: 'red 2x4', '3001', 'gray plate'.
+
+        A word matches a part of the number or name, or a word of the colour: 'red' finds Red and Dark Red,
+        but Reddish Brown only while no more than 're' has been typed.
 
         Returns:
-            List of {'part', 'name', 'count', 'unsure', 'boxes': [{'box', 'count'}]}, most common first
+            List of {'part', 'name', 'color', 'count', 'unsure', 'boxes': [{'box', 'count'}]}, most common first
         """
-        words = [w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") for w in tidy(text).lower().split()]
-        where = "".join(" AND (LOWER(parts.id) LIKE ? ESCAPE '\\' OR LOWER(IFNULL(parts.name, '')) LIKE ? ESCAPE '\\')"
-                        for _ in words)
-        rows = self._rows(f"""SELECT parts.id AS part, parts.name, items.box_id AS box, COUNT(*) AS count,
-                                     SUM(items.unsure) AS unsure
-                              FROM items JOIN parts ON parts.id = items.part_id
-                              WHERE items.removed_at IS NULL {where}
-                              GROUP BY parts.id, items.box_id ORDER BY items.box_id""",
-                          *[f"%{w}%" for w in words for _ in range(2)])
+        words = tidy(text).lower().split()
+        colors = {w: colors_called(w, exact=False) for w in words}
+        rows = self._rows("""SELECT parts.id AS part, parts.name, items.color, items.box_id AS box,
+                                    COUNT(*) AS count, SUM(items.unsure) AS unsure
+                             FROM items JOIN parts ON parts.id = items.part_id
+                             WHERE items.removed_at IS NULL
+                             GROUP BY parts.id, items.color, items.box_id ORDER BY items.box_id""")
         found = {}
         for r in rows:
-            entry = found.setdefault(r["part"], {"part": r["part"], "name": r["name"], "count": 0, "unsure": 0, "boxes": []})
+            if not all(w in r["part"].lower() or w in (r["name"] or "").lower() or r["color"] in colors[w] for w in words):
+                continue
+            entry = found.setdefault((r["part"], r["color"]), {"part": r["part"], "name": r["name"], "color": r["color"],
+                                                              "count": 0, "unsure": 0, "boxes": []})
             entry["count"] += r["count"]
             entry["unsure"] += r["unsure"]
             entry["boxes"].append({"box": r["box"], "count": r["count"]})
-        return sorted(found.values(), key=lambda e: (-e["count"], e["part"]))
+        return sorted(found.values(), key=lambda e: (-e["count"], e["part"], e["color"] or ""))
 
-    def items(self, box=None, part=None, unsure=False, limit=200):
-        """Bricks in stock, newest first, without their pictures."""
+    def items(self, box=None, part=None, unsure=False, limit=200, color=None):
+        """Bricks in stock, newest first, without their pictures. `color` "" means colour not recorded."""
         where, args = "", []
-        for column, value in (("items.box_id", box), ("items.part_id", part)):
+        for column, value in (("items.box_id", box), ("items.part_id", part), ("IFNULL(items.color, '')", color)):
             if value is not None:
                 where += f" AND {column} = ?"
                 args.append(value)
         if unsure:
             where += " AND items.unsure"
-        return self._rows(f"""SELECT items.id, items.box_id AS box, items.part_id AS part, parts.name, items.seen_as,
+        return self._rows(f"""SELECT items.id, items.box_id AS box, items.part_id AS part, parts.name, items.color, items.seen_as,
                                      items.confidence, items.unsure, items.added_at, items.image IS NOT NULL AS has_image
                               FROM items JOIN parts ON parts.id = items.part_id
                               WHERE items.removed_at IS NULL {where} ORDER BY items.id DESC LIMIT ?""", *args, limit)
@@ -212,33 +243,53 @@ class Inventory:
         camera was sure about are picked first.
 
         Args:
-            wanted: {part number: how many}
+            wanted: {'3001' for any colour, or '3001 red': how many}
 
         Returns:
-            {'boxes': [{'box', 'items': [...]}], 'missing': {part: how many}}
+            {'boxes': [{'box', 'items': [...]}], 'missing': {as in wanted: how many}}
+
+        Raises:
+            ValueError: if a colour is not known
         """
-        need = {part: count for part, count in wanted.items() if count > 0}
-        marks = ",".join("?" * len(need))
-        rows = self._rows(f"""SELECT items.id, items.box_id AS box, items.part_id AS part, parts.name, items.unsure
+        need = {key: count for key, count in wanted.items() if count > 0}
+        # The pickiest wishes choose first, so that "any colour" does not take the only red one
+        wishes = sorted(((key, *parse_wanted(key)) for key in need), key=lambda w: len(w[2]) if w[2] else 999)
+        parts = sorted({part for _, part, _ in wishes})
+        rows = self._rows(f"""SELECT items.id, items.box_id AS box, items.part_id AS part, parts.name, items.color,
+                                     items.unsure
                               FROM items JOIN parts ON parts.id = items.part_id
-                              WHERE items.removed_at IS NULL AND items.part_id IN ({marks})
-                              ORDER BY items.unsure, items.id""", *need) if need else []
+                              WHERE items.removed_at IS NULL AND items.part_id IN ({",".join("?" * len(parts))})
+                              ORDER BY items.unsure, items.id""", *parts) if parts else []
         contents = {}
         for r in rows:
             contents.setdefault(r["box"], {}).setdefault(r["part"], []).append(r)
+
+        def pick(box):
+            """The bricks to take from a box, each with the wish it is for."""
+            picked, used = [], set()
+            for key, part, colors in wishes:
+                fits = (i for i in contents[box].get(part, ())
+                        if i["id"] not in used and (colors is None or i["color"] in colors))
+                for i in itertools.islice(fits, need[key]):
+                    used.add(i["id"])
+                    picked.append((key, i))
+            return picked
+
+        def useful(box):
+            picked = pick(box)
+            return len(picked), sum(not i["unsure"] for _, i in picked), -box
+
         steps = []
         while any(need.values()):
-            def useful(box):
-                picked = [i for part, items in contents[box].items() for i in items[:need[part]]]
-                return len(picked), sum(not i["unsure"] for i in picked), -box
             best = max(contents, key=useful, default=None)
-            if best is None or useful(best)[0] == 0:
+            picked = pick(best) if best is not None else []
+            if not picked:
                 break
-            picked = [i for part, items in contents.pop(best).items() for i in items[:need[part]]]
-            for i in picked:
-                need[i["part"]] -= 1
-            steps.append({"box": best, "items": picked})
-        return {"boxes": steps, "missing": {part: count for part, count in need.items() if count}}
+            del contents[best]
+            for key, _ in picked:
+                need[key] -= 1
+            steps.append({"box": best, "items": [i for _, i in picked]})
+        return {"boxes": steps, "missing": {key: count for key, count in need.items() if count}}
 
     # --- Changing the records ---
 
@@ -254,11 +305,16 @@ class Inventory:
             return sum(db.execute("UPDATE items SET removed_at = NULL WHERE id = ? AND removed_at IS NOT NULL",
                                   (item,)).rowcount for item in items)
 
-    def correct(self, item, part):
-        """Set the right part for a brick, or confirm the one it has. Returns False if there is no such brick."""
+    def correct(self, item, part, color=None):
+        """
+        Set the right part for a brick, or confirm the one it has. The colour stays unless one is given.
+
+        Returns False if there is no such brick.
+        """
         with self._change() as db:
             self._add_part(db, part)
-            return db.execute("UPDATE items SET part_id = ?, unsure = 0 WHERE id = ?", (part, item)).rowcount > 0
+            return db.execute("UPDATE items SET part_id = ?, color = IFNULL(?, color), unsure = 0 WHERE id = ?",
+                              (part, color, item)).rowcount > 0
 
     def back_up(self, path=None):
         """Copy the records to another file, by default next to the original."""
@@ -285,7 +341,10 @@ class Sorter:
         """Record one classified brick. `prediction` is None if classifying it failed."""
         part = prediction["class_name"] if prediction else UNKNOWN
         confidence = prediction["confidence"] if prediction else 0.0
-        result = self.inventory.add(part, confidence, part == UNKNOWN or confidence < self.min_confidence, jpeg)
+        color = prediction.get("color") if prediction else None
+        unsure = part == UNKNOWN or confidence < self.min_confidence or bool(
+            color and prediction["color_margin"] < MIN_COLOR_MARGIN)
+        result = self.inventory.add(part, confidence, unsure, jpeg, color)
         self.added += 1
         if result["box_full"]:
             self.box_changes.append({"full": result["box"], "next": result["next_box"]})

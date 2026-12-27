@@ -13,6 +13,7 @@ export default function SettingsPage() {
     const [parts, setParts] = useState("");
     const [frameWidthMm, setFrameWidthMm] = useState<number | null>(null);
     const [sizePart, setSizePart] = useState("3001");
+    const [color, setColor] = useState<"white_brick" | "white_belt" | "off">("off");
     const [cameraAngle, setCameraAngle] = useState("");
 
     // Camera settings
@@ -66,6 +67,7 @@ export default function SettingsPage() {
             const data = await res.json();
 
             setFrameWidthMm(data.frame_width_mm ?? null);
+            if (data.color) setColor(data.color);
             if (data.camera_elevation) setCameraAngle(String(data.camera_elevation));
             if (data.detector_info?.params) {
                 const params = data.detector_info.params;
@@ -177,6 +179,18 @@ export default function SettingsPage() {
         }
     };
 
+    const calibrateColor = async (method: 'POST' | 'DELETE') => {
+        setSaveMessage(null);
+        try {
+            const res = await fetch(`${API_URL}/inference/color/calibrate`, { method, signal: AbortSignal.timeout(15000) });
+            const data = await res.json();
+            if (res.ok) setColor(data.color);
+            setSaveMessage(res.ok ? data.message : "Colour not calibrated: " + data.detail);
+        } catch (e) {
+            setSaveMessage("Vision API is offline");
+        }
+    };
+
     const calibrateBackground = async () => {
         setSaveMessage(null);
 
@@ -190,6 +204,7 @@ export default function SettingsPage() {
 
             if (res.ok) {
                 setSaveMessage("Background calibrated successfully!");
+                loadDetectorParams();
                 setTimeout(() => setSaveMessage(null), 3000);
             } else {
                 setSaveMessage("Failed to calibrate: " + data.detail);
@@ -727,6 +742,37 @@ export default function SettingsPage() {
                                             className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-4 py-2 rounded-lg text-sm font-bold transition-all"
                                         >
                                             Turn Off
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-6">
+                                <h3 className="text-sm font-medium text-zinc-400 mb-3">BRICK COLOUR</h3>
+                                <p className="text-sm text-zinc-400 mb-4">
+                                    A white belt needs nothing more than the background calibration. For any other belt, put one white
+                                    brick in view and click below. Repeat if the lighting or the camera settings change.
+                                </p>
+                                <p className="text-sm text-zinc-300 mb-4">
+                                    {{
+                                        white_brick: 'On: judged by a white brick',
+                                        white_belt: 'On: the belt is taken for white',
+                                        off: 'Off: the background is not calibrated, or the belt is too dark to be white',
+                                    }[color]}
+                                </p>
+                                <div className="flex flex-wrap gap-3">
+                                    <button
+                                        onClick={() => calibrateColor('POST')}
+                                        className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-bold transition-all"
+                                    >
+                                        Calibrate With White Brick
+                                    </button>
+                                    {color === 'white_brick' && (
+                                        <button
+                                            onClick={() => calibrateColor('DELETE')}
+                                            className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-4 py-2 rounded-lg text-sm font-bold transition-all"
+                                        >
+                                            Forget White Brick
                                         </button>
                                     )}
                                 </div>

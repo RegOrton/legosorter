@@ -43,7 +43,8 @@ class Track:
         self.first_view = None  # (center, crop)
         self.last_view = None
         self.sizes = []  # ((long side, short side) in pixels, (x, y) where it was), one per frame
-        self.cut_off_view = None  # only used if the brick is never fully visible
+        self.colors = []  # Lab colour in each frame in which it could be measured
+        self.cut_off_view = None  # (area, crop, colour); only used if the brick is never fully visible
 
     def predicted(self):
         return self.center + self.velocity * (self.missed + 1)
@@ -53,6 +54,12 @@ class Track:
         if self.first_view is None:
             return 0.0
         return float(np.linalg.norm(self.last_view[0] - self.first_view[0]))
+
+    def best_colors(self):
+        """Colours from the frames that show all of it, or else from the one that shows most."""
+        if self.first_view is None and self.cut_off_view and self.cut_off_view[2] is not None:
+            return [self.cut_off_view[2]]
+        return self.colors
 
     def views(self, min_separation):
         """The best pictures of this brick: two if they were taken far enough apart, else one."""
@@ -86,6 +93,7 @@ class BrickTracker:
         self.still_tolerance = still_tolerance
         self.min_travel = min_travel
         self.crop_after_classifying = False  # photo capture wants good crops along the whole path
+        self.measure_color = lambda frame, outline: None  # set by the engine
         self.reset()
 
     def reset(self):
@@ -184,7 +192,7 @@ class BrickTracker:
         crop = crop_brick(frame, outline[1] if outline else box)
         if cut_off:
             if track.first_view is None and (track.cut_off_view is None or box['area'] > track.cut_off_view[0]):
-                track.cut_off_view = (box['area'], crop)
+                track.cut_off_view = (box['area'], crop, self.measure_color(frame, outline[1]) if outline else None)
             return
         view = (track.center.copy(), crop)
         if track.first_view is None:
@@ -192,6 +200,9 @@ class BrickTracker:
         track.last_view = view
         if outline:
             track.sizes.append((outline[0], (box['center_x'], box['center_y'])))
+            color = self.measure_color(frame, outline[1])
+            if color is not None:
+                track.colors.append(color)
 
     def _ready(self, track, gone, width):
         if track.hits < self.min_hits:

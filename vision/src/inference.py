@@ -9,6 +9,7 @@ import torch.nn as nn
 import torchvision.transforms as transforms
 from model import LegoEmbeddingNet
 from background_diff_detector import BackgroundDiffDetector
+import brick_color
 from brick_size import FIELD_OF_VIEW, BeltCamera, find_outline, size_scores
 from brick_tracker import BrickTracker, crop_brick
 from settings_manager import get_settings_manager
@@ -153,6 +154,11 @@ class InferenceEngine:
 
         # Follows each brick so it is classified once, from two views where possible
         self.tracker = BrickTracker()
+
+        # Light on a white brick compared with the belt (RGB). None: the belt itself is taken for white
+        self.white_brick = settings_manager.get("white_brick")
+        self._light = None  # (background, white_brick, BeltLight) it was made for
+        self.tracker.measure_color = self._measure_color
 
     def reload_if_changed(self, model_path, reference_db_path):
         """
@@ -311,6 +317,46 @@ class InferenceEngine:
         logger.info(f"Size calibrated: {camera.frame_width_mm:.0f} mm across, elevation {elevation}")
         return True, f"The picture shows {camera.frame_width_mm:.0f} mm of belt across its middle"
 
+    @property
+    def belt_light(self):
+        """The light on the belt (BeltLight), or None before the background is calibrated."""
+        background, white = self.detector.bg_frame, self.white_brick
+        if background is None:
+            return None
+        if self._light is None or self._light[0] is not background or self._light[1] is not white:
+            self._light = (background, white, brick_color.BeltLight(background, white))
+        return self._light[2]
+
+    def _measure_color(self, frame, outline):
+        light = self.belt_light
+        return brick_color.measure(frame, light, outline) if light and light.background.shape == frame.shape else None
+
+    def calibrate_color(self, frames):
+        """
+        Learn the light from a white brick, for a belt that is not white.
+
+        Args:
+            frames: A few pictures of one white brick (BGR)
+
+        Returns:
+            Tuple of (success, message)
+        """
+        light = self.belt_light
+        if light is None:
+            return False, "Calibrate the background first"
+        found = []
+        for frame in frames:
+            boxes = [b for b in self.detector.detect(frame)[0] if not b['touches_edge']]
+            outline = find_outline(frame, boxes[0]) if len(boxes) == 1 else None
+            ratio = brick_color.white_ratio(frame, light.background, outline[1]) if outline else None
+            if ratio is not None:
+                found.append(ratio)
+        if len(found) < max(len(frames) // 2, 1):
+            return False, ("Could not see one white brick. Put exactly one in view, on an otherwise empty belt, "
+                           "and dim the light if the brick looks washed out")
+        self.white_brick = [float(v) for v in np.median(found, axis=0)]
+        return True, "Colours are now judged by that white brick"
+
     def recalibrate_background(self):
         """Reset calibration."""
         self.detector.reset_calibration()
@@ -365,7 +411,10 @@ class InferenceEngine:
 
     def _classify_track(self, track, frame_shape):
         first, *others = track.views(self.tracker.view_separation * frame_shape[1])
-        ok = self._run_classifier(first, others, track.id, self._size_mm(track.sizes, frame_shape))
+        ok = self._run_classifier(first, others, track.id, self._size_mm(track.sizes, frame_shape), track.best_colors())
+        if ok and track.first_view is None and self.state.current_prediction['color']:
+            # Only part of the brick was ever in view: 27 of 45 such colours were right on real belt videos
+            self.state.current_prediction['color_margin'] = 0.0
         if self.sorter:
             _, jpeg = cv2.imencode('.jpg', cv2.resize(first, (128, 128), interpolation=cv2.INTER_AREA))
             # A brick that could not be classified still falls into the box, so it is recorded too
@@ -454,7 +503,7 @@ class InferenceEngine:
         with torch.no_grad():
             return self.model(batch.to(self.device)).cpu().numpy()
 
-    def _run_classifier(self, image, more_views=(), track_id=None, size_mm=None):
+    def _run_classifier(self, image, more_views=(), track_id=None, size_mm=None, colors=()):
         """
         Classify one brick by nearest-neighbor search in embedding space.
 
@@ -463,10 +512,13 @@ class InferenceEngine:
             more_views: Further crops of the same brick, seen from other angles
             track_id: The tracker's number for this brick
             size_mm: Result of `_size_mm`, if the brick could be measured
+            colors: Lab colours measured in the frames that showed this brick
         """
         try:
             # Averaging the unit-length embeddings averages each part's similarity over the views
             embedding = self._embed([image, *more_views]).mean(axis=0)
+
+            color, color_margin = brick_color.name(np.median(colors, axis=0)) if len(colors) else (None, None)
 
             # Find nearest neighbor in reference database
             part_id, similarity = self._find_nearest_neighbor(embedding, size_mm)
@@ -481,6 +533,8 @@ class InferenceEngine:
                     'views': 1 + len(more_views),
                     'track_id': track_id,
                     'size_mm': [round(s, 1) for s in size_mm[:2]] if size_mm else None,
+                    'color': color,  # LEGO colour name, or None if the light is not known
+                    'color_margin': color_margin,  # 0: tied with another colour, 1: certain
                     'timestamp': time.time()
                 }
             else:
@@ -493,6 +547,8 @@ class InferenceEngine:
                     'views': 1 + len(more_views),
                     'track_id': track_id,
                     'size_mm': [round(s, 1) for s in size_mm[:2]] if size_mm else None,
+                    'color': color,  # LEGO colour name, or None if the light is not known
+                    'color_margin': color_margin,  # 0: tied with another colour, 1: certain
                     'timestamp': time.time()
                 }
 
@@ -521,7 +577,9 @@ class InferenceEngine:
         box = min(bounding_boxes, key=lambda b: (b['center_x'] - cx) ** 2 + (b['center_y'] - cy) ** 2)
         outline = find_outline(frame, box)
         size_mm = self._size_mm([(outline[0], (box['center_x'], box['center_y']))], frame.shape) if outline else None
-        return self._run_classifier(crop_brick(frame, outline[1] if outline else box), track_id=box.get('track_id'), size_mm=size_mm)
+        color = self._measure_color(frame, outline[1]) if outline else None
+        return self._run_classifier(crop_brick(frame, outline[1] if outline else box), track_id=box.get('track_id'),
+                                    size_mm=size_mm, colors=[] if color is None else [color])
 
     def _process_frame(self, frame):
         """Process a single frame for inference logic."""

@@ -132,7 +132,7 @@ def find_outline(frame, box):
     The brick inside a detected box, without its shadow.
 
     Returns:
-        Tuple of ((long side, short side) in pixels, tight upright box), or None if there is no clear outline
+        Tuple of ((long side, short side) in pixels, tight upright box, with its outlines as 'shape'), or None if there is no clear outline
 
     Uses sharp edges only: a brick has them and its shadow does not.
     """
@@ -156,7 +156,10 @@ def find_outline(frame, box):
     if long_side < 0.5 * max(w, h) or short_side < 3:
         return None
     bx, by, bw, bh = cv2.boundingRect(outline)
-    return (long_side, short_side), {"x": max(x, 0) + bx, "y": max(y, 0) + by, "width": bw, "height": bh}
+    closed = cv2.morphologyEx(keep[labels].astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    contours = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]
+    shape = [c.reshape(-1, 2) + [max(x, 0), max(y, 0)] for c in contours]
+    return (long_side, short_side), {"x": max(x, 0) + bx, "y": max(y, 0) + by, "width": bw, "height": bh, "shape": shape}
 
 
 class BeltCamera:
