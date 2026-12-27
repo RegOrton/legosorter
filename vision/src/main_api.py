@@ -589,6 +589,66 @@ def forget_size():
     get_settings_manager().set("frame_width_mm", None)
     return {"message": "Brick size is no longer used", "frame_width_mm": None}
 
+@app.post("/inference/camera/calibrate")
+def calibrate_camera(part: str = "3001"):
+    """
+    Work out where the camera is from the next three bricks that pass, which must all be of this part.
+
+    Afterwards every brick's outline along the belt is compared with the exact shape of each part. The belt must be
+    moving. Bricks passing now are not classified. Poll /inference/calibration_status for progress.
+
+    Args:
+        part: Part number of these bricks (default: 3001, the 2x4 brick). Longer bricks work better than small ones
+    """
+    import brick_geometry
+    import brick_size
+    from inference import get_inference_engine
+    from training_data import find_part_files, ldraw_dir
+
+    engine = get_inference_engine()
+    if not engine.state.is_running:
+        raise HTTPException(status_code=400, detail="Inference is not running. Start inference first.")
+    if not engine.state.is_calibrated:
+        raise HTTPException(status_code=400, detail="Calibrate the background first")
+    if engine.sorter or engine.capture:
+        raise HTTPException(status_code=400, detail="Stop sorting or capturing first")
+    if not (engine.reference_db or {}).get("shapes"):
+        raise HTTPException(status_code=400, detail="The model was trained before shapes were stored. "
+                                                    "Train again, or run build_reference_db.py")
+    try:
+        shapes = brick_geometry.resting_shapes(*brick_size.load_shape(find_part_files([part])[part], ldraw_dir()))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    engine.start_camera_calibration(part, shapes)
+    return {"message": engine.camera_calibration.message, "camera": camera_status(engine)}
+
+@app.delete("/inference/camera/calibrate")
+def forget_camera():
+    """Cancel a running camera calibration. If none is running, stop comparing outlines."""
+    from inference import get_inference_engine
+
+    engine = get_inference_engine()
+    engine.last_camera_message = None
+    if engine.camera_calibration:
+        engine.stop_camera_calibration()
+        message = "Camera calibration cancelled"
+    else:
+        engine.camera_pose = None
+        get_settings_manager().set("camera_pose", None)
+        message = "Outlines are no longer compared"
+    return {"message": message, "camera": camera_status(engine)}
+
+def camera_status(engine):
+    """Whether outlines are compared, and how a calibration is getting on."""
+    pose, running = engine.camera_pose, engine.camera_calibration
+    return {
+        "frame_width_mm": pose.frame_width_mm if pose else None,
+        "elevation": pose.elevation if pose else None,
+        "field_of_view": pose.field_of_view if pose else None,
+        "calibrating": running is not None,
+        "message": running.message if running else engine.last_camera_message
+    }
+
 @app.post("/inference/color/calibrate")
 def calibrate_color():
     """
@@ -658,6 +718,7 @@ def get_calibration_status():
         "calibration_status": engine.state.calibration_status,
         "frame_width_mm": engine.belt_camera.frame_width_mm,
         "camera_elevation": engine.belt_camera.elevation,
+        "camera": camera_status(engine),
         "color": color_status(engine),
         "detector_info": calibration_info
     }

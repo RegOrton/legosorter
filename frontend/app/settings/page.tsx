@@ -29,6 +29,11 @@ export default function SettingsPage() {
     const [centerTolerance, setCenterTolerance] = useState(0.15);
     const [edgeMargin, setEdgeMargin] = useState(20);
 
+    const [shapePart, setShapePart] = useState("3001");
+    const [camera, setCamera] = useState<{
+        frame_width_mm: number | null, elevation: number | null, calibrating: boolean, message: string | null
+    } | null>(null);
+
     // UI state
     const [isUploading, setIsUploading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -68,6 +73,7 @@ export default function SettingsPage() {
 
             setFrameWidthMm(data.frame_width_mm ?? null);
             if (data.color) setColor(data.color);
+            if (data.camera) setCamera(data.camera);
             if (data.camera_elevation) setCameraAngle(String(data.camera_elevation));
             if (data.detector_info?.params) {
                 const params = data.detector_info.params;
@@ -178,6 +184,35 @@ export default function SettingsPage() {
             setSaveMessage("Vision API is offline");
         }
     };
+
+    const calibrateCamera = async (method: 'POST' | 'DELETE') => {
+        setSaveMessage(null);
+        try {
+            const res = await fetch(`${API_URL}/inference/camera/calibrate?part=${encodeURIComponent(shapePart)}`, {
+                method,
+                signal: AbortSignal.timeout(15000)
+            });
+            const data = await res.json();
+            if (res.ok) setCamera(data.camera);
+            else setSaveMessage("Not started: " + data.detail);
+        } catch (e) {
+            setSaveMessage("Vision API is offline");
+        }
+    };
+
+    // Follow a running camera calibration
+    useEffect(() => {
+        if (!camera?.calibrating) return;
+        const timer = setInterval(async () => {
+            try {
+                const res = await fetch(`${API_URL}/inference/calibration_status`, { signal: AbortSignal.timeout(3000) });
+                if (res.ok) setCamera((await res.json()).camera);
+            } catch (e) {
+                // Try again at the next tick
+            }
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [camera?.calibrating]);
 
     const calibrateColor = async (method: 'POST' | 'DELETE') => {
         setSaveMessage(null);
@@ -698,9 +733,55 @@ export default function SettingsPage() {
                             </div>
 
                             <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-6">
+                                <h3 className="text-sm font-medium text-zinc-400 mb-3">BRICK SHAPE (RECOMMENDED)</h3>
+                                <p className="text-sm text-zinc-400 mb-4">
+                                    Compares every brick&apos;s outline along the belt with the exact shape of each part. This is the
+                                    largest gain in accuracy after training. Calibrate the background, start the belt, click below,
+                                    and run three bricks of one part past the camera, one at a time and away from the edge. Long
+                                    bricks such as 2x4 work best. Repeat if the camera moves.
+                                </p>
+                                <p className="text-sm text-zinc-300 mb-4">
+                                    {camera?.calibrating
+                                        ? 'Calibrating'
+                                        : camera?.frame_width_mm
+                                            ? `On: the picture shows ${camera.frame_width_mm.toFixed(0)} mm of belt, seen from ${camera.elevation?.toFixed(0)}°`
+                                            : 'Off: not calibrated yet'}
+                                    {camera?.message && <span className="block text-zinc-400 mt-1">{camera.message}</span>}
+                                </p>
+                                <div className="flex flex-wrap gap-3 items-end">
+                                    <div>
+                                        <label htmlFor="shape-part" className="text-xs text-zinc-400 block mb-1">Part number of these bricks</label>
+                                        <input
+                                            id="shape-part"
+                                            value={shapePart}
+                                            onChange={(e) => setShapePart(e.target.value.trim())}
+                                            className="w-40 bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-sm text-zinc-200 font-mono"
+                                        />
+                                    </div>
+                                    {!camera?.calibrating && (
+                                        <button
+                                            onClick={() => calibrateCamera('POST')}
+                                            className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-bold transition-all"
+                                        >
+                                            Calibrate With Three Bricks
+                                        </button>
+                                    )}
+                                    {(camera?.calibrating || camera?.frame_width_mm) && (
+                                        <button
+                                            onClick={() => calibrateCamera('DELETE')}
+                                            className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-4 py-2 rounded-lg text-sm font-bold transition-all"
+                                        >
+                                            {camera?.calibrating ? 'Cancel' : 'Turn Off'}
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-6">
                                 <h3 className="text-sm font-medium text-zinc-400 mb-3">CAMERA ANGLE AND BRICK SIZE</h3>
                                 <p className="text-sm text-zinc-500 mb-4">
-                                    Lets the sorter tell apart parts that differ in size. Tilt the camera to 55-65° above the belt, so
+                                    A simpler check that needs one brick and no moving belt. It is not used for a brick whose shape
+                                    could be compared. It tells apart parts that differ in size. Tilt the camera to 55-65° above the belt, so
                                     that it also sees how tall bricks are. Calibrate the background, then lay one brick flat in the
                                     centre, long side running left to right. Repeat if the camera moves.
                                 </p>

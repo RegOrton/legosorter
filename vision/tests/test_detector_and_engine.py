@@ -246,7 +246,7 @@ def test_the_picture_of_a_cut_off_brick_is_the_one_from_mid_way(sandbox):
     """Not the largest: that can be a flash of light over the whole belt, or show two sides cut off."""
     track = sandbox.load("brick_tracker").Track(1, {"center_x": 0, "center_y": 0}, (0, 0), middle=(320, 240))
     for x, name, sides in ((600, "entering", 2), (500, "right", 1), (330, "middle", 1), (300, "flash", 3), (100, "left", 1), (20, "leaving", 2)):
-        track.cut_off.add_frame(((x, 30), name, (10, 5), np.full(3, float(x))), [], sides)
+        track.cut_off.add_frame(((x, 30), name, (10, 5), np.full(3, float(x))), [], sides=sides)
     assert track.best is track.cut_off and track.best.views(1) == ["middle"]
     assert track.best.sizes == [] and {c[0] for c in track.best.colors} == {500, 330, 100}
     assert not track.barely_seen
@@ -257,7 +257,7 @@ def test_the_picture_of_a_cut_off_brick_is_the_one_from_mid_way(sandbox):
 def test_a_glimpse_counts_as_barely_seen(sandbox):
     track = sandbox.load("brick_tracker").Track(1, {"center_x": 0, "center_y": 0}, (0, 0))
     for _ in range(5):
-        track.cut_off.add_frame(((0, 0), "corner", None, None), [], 2)
+        track.cut_off.add_frame(((0, 0), "corner", None, None), [], sides=2)
     assert track.barely_seen
 
 

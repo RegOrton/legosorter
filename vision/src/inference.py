@@ -10,6 +10,7 @@ import torchvision.transforms as transforms
 from model import LegoEmbeddingNet
 from background_diff_detector import BackgroundDiffDetector
 import brick_color
+import brick_geometry
 import brick_splitter
 from brick_size import FIELD_OF_VIEW, BeltCamera, find_outline, rectangle, size_scores
 from brick_tracker import BrickTracker, crop_brick
@@ -52,6 +53,7 @@ SCALE = 16.0
 # Best similarity of parts the model was taught: below UNKNOWN_BELOW for 1 to 4 in 100. Of gears and wheels it was not
 # taught, a quarter are below that and two thirds below FAMILIAR_FROM
 UNKNOWN_BELOW, FAMILIAR_FROM = 0.55, 0.7
+OUTLINE_CANDIDATES = 8  # only the likeliest parts are compared by outline, which takes some 20 ms each
 WORTH_NAMING = 0.03  # least confidence of an alternative that is offered
 
 
@@ -165,6 +167,13 @@ class InferenceEngine:
         # Follows each brick so it is classified once, from two views where possible
         self.tracker = BrickTracker()
 
+        # Where the camera is (CameraPose), for comparing outlines. None: not calibrated, outlines are ignored
+        self.camera_calibration = None  # CameraCalibration while known bricks are run past
+        self.last_camera_message = None  # how the last one ended
+        self.camera_pose = None
+        if settings_manager.get("camera_pose"):
+            self.camera_pose = brick_geometry.CameraPose(*settings_manager.get("camera_pose"))
+
         # Light on a white brick compared with the belt (RGB). None: the belt itself is taken for white
         self.white_brick = settings_manager.get("white_brick")
         self._light = None  # (background, white_brick, BeltLight) it was made for
@@ -207,7 +216,9 @@ class InferenceEngine:
                 'embeddings': data['embeddings'],
                 'metadata': data['metadata'].tolist() if 'metadata' in data else [],
                 # Databases from before the camera could be tilted hold two numbers per outline, not three
-                'sizes': data['sizes'] if 'sizes' in data and data['sizes'].shape[-1] == 3 else None
+                'sizes': data['sizes'] if 'sizes' in data and data['sizes'].shape[-1] == 3 else None,
+                'shapes': (brick_geometry.unpack(data['shape_rows'], data['shape_points'], len(data['part_ids']))
+                           if 'shape_rows' in data else None)
             }
             logger.info(f"Loaded reference database with {len(self.reference_db['part_ids'])} parts")
             logger.info(f"Parts: {', '.join(self.reference_db['part_ids'][:10])}...")
@@ -230,7 +241,39 @@ class InferenceEngine:
         long_side, short_side = np.median(sizes, axis=0)
         return float(long_side), float(short_side), None if elevations[0] is None else float(np.median(elevations))
 
-    def _rank_parts(self, embedding, size_mm=None, count=3):
+    def start_camera_calibration(self, part, shapes):
+        """Work out where the camera is from the next few bricks, all of this part. They are not classified."""
+        self.camera_calibration = brick_geometry.CameraCalibration(part, shapes)
+        self.set_mode(InferenceMode.AUTO.value)
+
+    def stop_camera_calibration(self):
+        self.camera_calibration = None
+
+    def _solve_camera(self, calibration):
+        try:
+            calibration.solve()
+        except Exception as e:
+            logger.error(f"Camera calibration failed: {e}")
+            calibration.message, calibration.finished = f"Camera calibration failed: {e}", True
+        if self.camera_calibration is not calibration:
+            return  # cancelled meanwhile
+        self.camera_calibration = None
+        if calibration.pose:
+            pose = self.camera_pose = calibration.pose
+            get_settings_manager().set("camera_pose", [pose.frame_width_mm, pose.elevation, pose.field_of_view])
+        self.last_camera_message = calibration.message
+        logger.info(calibration.message)
+
+    def _sightings(self, outlines, frame_shape):
+        """The outlines of one brick as `brick_geometry.mismatch` needs them: (sightings, view), or None."""
+        if not outlines or self.camera_pose is None or not (self.reference_db or {}).get('shapes'):
+            return None
+        view = self.camera_pose.at(frame_shape)
+        belt = self.detector.belt_box(frame_shape[1], frame_shape[0])
+        seen = brick_geometry.sightings(outlines, belt, view)
+        return (seen, view) if seen else None
+
+    def _rank_parts(self, embedding, size_mm=None, count=3, sightings=None):
         """
         The parts this could be, most likely first.
 
@@ -238,6 +281,7 @@ class InferenceEngine:
             embedding: Embedding of the brick
             size_mm: Result of `_size_mm`. If given, parts that cannot look that size lose out
             count: How many to return
+            sightings: Result of `_sightings`. If given, it is used instead of the size, which it includes
 
         Returns:
             List of (part id, confidence). The confidence says how clearly a part leads over all others, and is
@@ -254,7 +298,13 @@ class InferenceEngine:
             return []
         parts = self.reference_db['part_ids']
         scores = similarities * SCALE + [self.part_weights.get(p, 0.0) for p in parts]
-        if size_mm is not None and self.reference_db.get('sizes') is not None:
+        if sightings is not None:
+            off = np.full(len(parts), np.nan)
+            for i in np.argsort(-scores)[:OUTLINE_CANDIDATES]:
+                if self.reference_db['shapes'][i]:
+                    off[i] = brick_geometry.mismatch(self.reference_db['shapes'][i], *sightings)
+            scores = scores + brick_geometry.log_odds(off)
+        elif size_mm is not None and self.reference_db.get('sizes') is not None:
             scores = scores + size_scores(size_mm[:2], self.reference_db['sizes'], size_mm[2])
         chances = np.exp(scores - scores.max())
         chances *= min(familiar, 1) / chances.sum()
@@ -394,6 +444,7 @@ class InferenceEngine:
         A video file is played once from its beginning, so that no brick is saved twice.
         """
         self.stop_capture()
+        self.stop_camera_calibration()
         self._play_video_once()
         self.tracker.reset()
         self.tracker.crop_after_classifying = True
@@ -409,6 +460,7 @@ class InferenceEngine:
     def start_sorting(self, sorter):
         """Hand every classified brick to `sorter` (an inventory.Sorter)."""
         with self._sorting_lock:
+            self.stop_camera_calibration()
             self.set_mode(InferenceMode.AUTO.value)
             self._play_video_once()
             self.sorter = sorter
@@ -429,12 +481,19 @@ class InferenceEngine:
     def _classify_track(self, track, frame_shape):
         """Classify a track: usually one brick, more if several touch each other."""
         bricks = track.best.bricks()
+        calibration = self.camera_calibration
+        if calibration:
+            belt = self.detector.belt_box(frame_shape[1], frame_shape[0])
+            if len(bricks) == 1 and calibration.add(track.outlines, belt, frame_shape):
+                threading.Thread(target=self._solve_camera, args=(calibration,), daemon=True).start()
+            return
         for brick in bricks:
             self._classify_brick(brick, len(bricks), track.barely_seen, frame_shape)
 
     def _classify_brick(self, brick, touching, barely_seen, frame_shape):
         first, *others = brick.views(self.tracker.view_separation * frame_shape[1])
-        ok = self._run_classifier(first, others, brick.id, self._size_mm(brick.sizes, frame_shape), brick.colors)
+        ok = self._run_classifier(first, others, brick.id, self._size_mm(brick.sizes, frame_shape), brick.colors,
+                                  self._sightings(brick.outlines, frame_shape))
         if ok and self.state.current_prediction:
             self.state.current_prediction['touching'] = touching  # how many bricks were in contact, itself included
         if ok and barely_seen and self.state.current_prediction['color']:
@@ -503,6 +562,7 @@ class InferenceEngine:
         self.stop_event.set()
         self.thread.join(timeout=5)
         self.state.is_running = False
+        self.stop_camera_calibration()
         self.stop_capture()
         self.stop_sorting()
         
@@ -527,7 +587,7 @@ class InferenceEngine:
         with torch.no_grad():
             return self.model(batch.to(self.device)).cpu().numpy()
 
-    def _run_classifier(self, image, more_views=(), track_id=None, size_mm=None, colors=()):
+    def _run_classifier(self, image, more_views=(), track_id=None, size_mm=None, colors=(), sightings=None):
         """
         Classify one brick by nearest-neighbor search in embedding space.
 
@@ -537,6 +597,7 @@ class InferenceEngine:
             track_id: The tracker's number for this brick
             size_mm: Result of `_size_mm`, if the brick could be measured
             colors: Lab colours measured in the frames that showed this brick
+            sightings: Result of `_sightings`, if outlines can be compared
         """
         try:
             # Averaging the unit-length embeddings averages each part's similarity over the views
@@ -544,7 +605,7 @@ class InferenceEngine:
 
             color, color_margin = brick_color.name(np.median(colors, axis=0)) if len(colors) else (None, None)
 
-            ranked = self._rank_parts(embedding, size_mm)
+            ranked = self._rank_parts(embedding, size_mm, sightings=sightings)
             part, confidence = ranked[0] if ranked else ("Unknown", 0.0)
             prediction = {
                 'class_name': part,
@@ -592,8 +653,10 @@ class InferenceEngine:
             outline = rectangle(part['shape'][0].astype(np.float32)), part
         size_mm = self._size_mm([(outline[0], (box['center_x'], box['center_y']))], frame.shape) if outline else None
         color = self._measure_color(frame, outline[1]) if outline else None
+        points = [np.concatenate(outline[1]['shape'])] if outline and not parts else []
         return self._run_classifier(crop_brick(frame, outline[1] if outline else box), track_id=box.get('track_id'),
-                                    size_mm=size_mm, colors=[] if color is None else [color])
+                                    size_mm=size_mm, colors=[] if color is None else [color],
+                                    sightings=self._sightings(points, frame.shape))
 
     def _steps_since_last_frame(self):
         """Time since the frame before, in units of the usual time. A video file waits, so there it is always 1."""

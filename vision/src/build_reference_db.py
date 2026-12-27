@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+import brick_geometry
 import brick_size
 from training_data import RenderSource, base_dir, embed, find_part_files, ldraw_dir
 
@@ -31,15 +32,24 @@ def reference_embeddings(model, source, device, samples_per_part=SAMPLES_PER_PAR
     return np.array(rows)
 
 
-def part_sizes(parts):
-    """How large each part can look, in mm: shape (parts, samples, 3). NaN for parts without an LDraw file."""
+def part_shapes(parts):
+    """
+    What is known of each part's shape.
+
+    Returns:
+        Tuple of (how large each part can look in mm: array (parts, samples, 3), NaN for parts without an LDraw file;
+        result of `brick_geometry.pack` for the ways each part can lie)
+    """
     sizes = np.full((len(parts), brick_size.SAMPLES, 3), np.nan, np.float32)
+    resting = [[] for _ in parts]
     for i, part in enumerate(parts):
         try:
-            sizes[i] = brick_size.outline_sizes(*brick_size.load_shape(find_part_files([part])[part], ldraw_dir()))
+            shape = brick_size.load_shape(find_part_files([part])[part], ldraw_dir())
+            sizes[i] = brick_size.outline_sizes(*shape)
+            resting[i] = brick_geometry.resting_shapes(*shape)
         except ValueError as e:
             logger.warning(f"No size for {part}: {e}")
-    return sizes
+    return sizes, brick_geometry.pack(resting)
 
 
 def save_reference_db(path, parts, embeddings, samples_per_part=SAMPLES_PER_PART):
@@ -47,7 +57,9 @@ def save_reference_db(path, parts, embeddings, samples_per_part=SAMPLES_PER_PART
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     unfinished = path.with_suffix(".part.npz")
-    np.savez(str(unfinished), part_ids=list(parts), embeddings=embeddings, sizes=part_sizes(parts),
+    sizes, (shape_rows, shape_points) = part_shapes(parts)
+    np.savez(str(unfinished), part_ids=list(parts), embeddings=embeddings, sizes=sizes,
+             shape_rows=shape_rows, shape_points=shape_points,
              metadata=[{"num_views": samples_per_part} for _ in parts])
     os.replace(unfinished, path)
 

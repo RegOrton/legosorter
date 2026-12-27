@@ -42,6 +42,7 @@ class Views:
         self.last_view = None
         self.sizes = []  # ((long side, short side) in pixels, (x, y) where it was), one per frame
         self.colors = []  # Lab colour in each frame in which it could be measured
+        self.outlines = []  # points (n, 2) around it in each frame, in pixels. None for bricks that touch another
 
     def add(self, center, crop, size=None, color=None):
         """Add what one frame shows."""
@@ -77,13 +78,16 @@ class Sightings(Views):
         self.frames = 0
         self.splits = {}  # number of bricks: [one list of (center, crop, size, colour) per frame]
 
-    def add_frame(self, whole, parts):
+    def add_frame(self, whole, parts, outline=None):
         """
         Args:
             whole: (center, crop, size, colour) of everything together
             parts: The same for each brick, if several touch each other. Else an empty list
+            outline: Points (n, 2) around everything together, in pixels
         """
         self.add(*whole)
+        if outline is not None:
+            self.outlines.append(outline)
         self.frames += 1
         if parts:
             self.splits.setdefault(len(parts), []).append(parts)
@@ -131,13 +135,13 @@ class CutOffSightings(Sightings):
         self.middle = np.array(middle, float)
         self.sides = 5  # how many sides of the belt it reached in these frames; fewer is better
 
-    def add_frame(self, whole, parts, sides=1):
+    def add_frame(self, whole, parts, outline=None, sides=1):
         if sides > self.sides:
             return
         if sides < self.sides:
             self.__init__(self.id, self.middle)
             self.sides = sides
-        super().add_frame(whole, parts)
+        super().add_frame(whole, parts, outline)
 
     def add(self, center, crop, size=None, color=None):
         self._keep_nearest(self, center, crop, color)
@@ -326,17 +330,18 @@ class BrickTracker:
             return
         outline = find_outline(frame, box)
         whole = track.center, crop_brick(frame, box), None, None
-        parts = []
+        parts, points = [], None
         if outline:
             size, tight = outline
+            points = cv2.convexHull(np.concatenate(tight['shape']).astype(np.int32)).reshape(-1, 2)
             whole = track.center, crop_brick(frame, tight), size, self.measure_color(frame, tight)
             parts = [((b['x'] + b['width'] / 2, b['y'] + b['height'] / 2), crop_brick(picture, b),
                       rectangle(b['shape'][0].astype(np.float32)), self.measure_color(picture, b))
                      for picture, b in self.separate(frame, tight)]
         if sides:
-            track.cut_off.add_frame(whole, parts, sides)
+            track.cut_off.add_frame(whole, parts, points, sides)
         else:
-            track.add_frame(whole, parts)
+            track.add_frame(whole, parts, points)
 
     def _ready(self, track, gone, width):
         if track.hits < self.min_hits:

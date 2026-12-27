@@ -43,7 +43,7 @@ def engine(sandbox):
     e.state.is_calibrated = True
     e.inputs, e.more_views = [], []
 
-    def record(image, more_views=(), track_id=None, size_mm=None, colors=()):
+    def record(image, more_views=(), track_id=None, size_mm=None, colors=(), sightings=None):
         e.inputs.append(image)
         e.more_views.append(list(more_views))
 

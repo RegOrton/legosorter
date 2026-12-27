@@ -37,9 +37,9 @@ def record_looks(engine):
     """Also keep what the engine would have said without brick size. Returns the growing list."""
     rank, looks = engine._rank_parts, []
 
-    def both(embedding, size_mm=None):
+    def both(embedding, size_mm=None, **more):
         looks.append((rank(embedding) or [(None, 0)])[0][0])
-        return rank(embedding, size_mm)
+        return rank(embedding, size_mm, **more)
 
     engine._rank_parts = both
     return looks
