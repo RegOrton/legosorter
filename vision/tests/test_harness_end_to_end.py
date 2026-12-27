@@ -19,9 +19,10 @@ def bad_model(ctx):
 
 @pytest.mark.slow
 def test_an_untrained_model_fails(bad_model):
+    # The gain over another untrained model is not checked: on this few images it can pass 0.1 by luck
     r = check_training(bad_model, bad_model.sandbox.checkpoint, per_part=4)
     r["loss_drop"] = None
-    assert {g["check"] for g in report.failed(report.apply_gates("training", r))} >= {"top1", "gain_over_untrained"}
+    assert {g["check"] for g in report.failed(report.apply_gates("training", r))} >= {"top1", "worst_part_recall"}
 
 
 @pytest.mark.slow
