@@ -45,5 +45,10 @@ def test_pictures_reach_training_under_the_right_part(tool, video, tmp_path, mon
     assert list(photos) == ["3003"] and len(photos["3003"]) >= 6
 
 
+def test_skipping(tool):
+    skip = [5.0, (20, 30)]
+    assert [tool.left_out(t, skip) for t in (4.8, 5.4, 19.9, 25, 31)] == [True, False, False, True, False]
+
+
 def test_every_video_has_a_page(tool):
     assert {name.rsplit("-", 1)[0] for name in tool.VIDEOS} == set(tool.PAGES)

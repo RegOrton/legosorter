@@ -26,11 +26,20 @@ SIZE = 224
 VIEWS_PER_PART = 252
 TEST_VIEWS = 12  # of those, never trained on
 PHOTO_SHARE = 0.35  # of the images of a part that has photos
+PHOTOS_AT_ONCE = 12000  # of all parts together, from each kind of photos. They stay in memory, some 0.4 MB each
 CUT_OUT_SHARE = 0.85  # of the photos shown: with another background, and mostly another colour
 
 # Common parts, all with photos in the public archive that get_real_photos.py reads
 DEFAULT_PARTS = ("2357 3001 3002 3003 3004 3005 3009 3010 3020 3021 3022 3023 3024 3034 3039 3040b "
                  "3069b 3622 3710 3832 15068 15573 85984 87079").split()
+# 76 more that turn up often: special bricks, small plates and tiles, slopes, brackets and Technic. See PART_SETS
+SPECIAL_PARTS = (
+    "3008 2456 3007 3941 3062b 4070 87087 47905 26604 11211 2458 6232 6249 30000 2653 30136 2877 98283 30236 95820 "
+    "60475b 60476 2921 3623 3666 3460 3795 2420 6141 85861 4032a 18674 87580 60478 48336 63868 14704 14418 44302a "
+    "44301a 60470b 11476 92280 61252 41740 3070b 63864 2431 3068b 2412b 98138 14769 3038 3298 54200 11477 60481a "
+    "3665a 3660b 93273 50950 99780 44728 99207 3700 32000 3701 6541 3749 2780 32523 32316 32140 3659 4490 4589").split()
+# Sets to choose from in Settings
+PART_SETS = {"common": DEFAULT_PARTS, "common and special": DEFAULT_PARTS + SPECIAL_PARTS}
 PART_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 
 
@@ -319,18 +328,22 @@ def read_drawing(path):
     return drawing
 
 
-def load_photos(split, parts, folder="real_photos"):
+def load_photos(split, parts, folder="real_photos", limit=None):
     """
     Real photos of the given parts, as {part: [square images]}.
 
     Args:
         split: 'train' or 'test'
         folder: 'real_photos', 'belt_videos' (both downloaded) or 'belt_photos' (made with photo_capture.py)
+        limit: Photos per part, spread evenly over all there are. Default: all
     """
     root = base_dir("data") / folder
     photos = {}
     for part in parts:
-        images = [cv2.imread(str(p)) for p in sorted((root / split / part).glob("*.jpg"))]
+        paths = sorted((root / split / part).glob("*.jpg"))
+        if limit and len(paths) > limit:
+            paths = [paths[i] for i in np.linspace(0, len(paths) - 1, limit).astype(int)]
+        images = [cv2.imread(str(p)) for p in paths]
         images = [pad_square(i) for i in images if i is not None]
         if images:
             photos[part] = images
@@ -384,9 +397,10 @@ class RenderSource:
     def __init__(self, parts, views=None, seed=1, progress=None):
         self.parts = list(dict.fromkeys(parts))
         self.belt = load_belt()
-        self.photos = self._with_cut_outs(load_photos("train", self.parts))
-        self.belt_videos = self._with_cut_outs(load_photos("train", self.parts, "belt_videos"))
-        belt_photos, checked = load_photos("train", self.parts, "belt_photos"), load_checked_bricks(self.parts)
+        limit = max(PHOTOS_AT_ONCE // len(self.parts), 40)
+        self.photos = self._with_cut_outs(load_photos("train", self.parts, limit=limit))
+        self.belt_videos = self._with_cut_outs(load_photos("train", self.parts, "belt_videos", limit))
+        belt_photos, checked = load_photos("train", self.parts, "belt_photos", limit), load_checked_bricks(self.parts)
         self.checked = sum(map(len, checked.values()))
         self.belt_photos = self._with_cut_outs({p: belt_photos.get(p, []) + checked.get(p, [])
                                                 for p in self.parts if p in belt_photos or p in checked})

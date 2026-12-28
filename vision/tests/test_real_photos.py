@@ -55,3 +55,9 @@ def test_padding_does_not_stretch(pad_square):
 def test_scoring_on_the_training_photos_is_refused(tmp_path):
     with pytest.raises(SystemExit):
         parse(["training", "--ldraw-dir", str(tmp_path), "--crops", str(tmp_path), "--train-photos", str(tmp_path)])
+
+
+def test_folders_are_matched_to_the_parts_wanted(tool):
+    parts = ["3003", "3068b", "95820", "3040b", "60475b"]
+    assert [tool.folder_part(f, parts) for f in ("3003_6223", "3068", "30237b", "3040b", "60475b", "3001")] == [
+        "3003", "3068b", "95820", "3040b", "60475b", None]

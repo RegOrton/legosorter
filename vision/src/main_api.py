@@ -392,6 +392,13 @@ def update_settings(settings: Dict[str, Any]):
     logger.info(f"Settings updated: {settings}")
     return {"message": "Settings updated successfully", "settings": settings_manager.get_all()}
 
+@app.get("/settings/part_sets")
+def get_part_sets():
+    """Lists of parts to choose from for the "parts" setting: {name: [part numbers]}."""
+    from training_data import PART_SETS
+
+    return PART_SETS
+
 @app.post("/settings/reset")
 def reset_settings():
     """Reset all settings to defaults."""

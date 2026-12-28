@@ -278,3 +278,17 @@ def test_training_works_without_or_with_an_old_inventory(ctx, data):
     old.commit()
     old.close()
     assert data.load_checked_bricks(ctx.parts) == {}
+
+
+def test_part_sets(data):
+    """Every part in the lists must be a number that training accepts, and none may appear twice."""
+    assert set(data.PART_SETS["common"]) < set(data.PART_SETS["common and special"])
+    for parts in data.PART_SETS.values():
+        assert len(set(parts)) == len(parts) and all(data.PART_ID.match(p) for p in parts)
+    assert len(data.PART_SETS["common and special"]) == 100
+
+
+def test_photos_in_memory_are_limited(ctx, data, monkeypatch):
+    a, b = ctx.parts[:2]
+    add_photos(ctx, "train", a, 9)
+    assert len(data.load_photos("train", [a])[a]) == 9 and len(data.load_photos("train", [a], limit=4)[a]) == 4

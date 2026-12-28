@@ -4,7 +4,7 @@ They come from the series "Video of LEGO bricks on conveyor belt" by T. Boinski,
 Technology, https://mostwiedzy.pl/en/open-research-data/video-of-lego-bricks-on-conveyor-belt-narrow-brics,804033741841736-0
 Licence CC BY-NC-SA 4.0: not for commercial use, and credit the author if you publish anything made with them.
 
-    python3 src/get_belt_videos.py            # downloads up to 1.5 GB, once, then takes some 10 minutes
+    python3 src/get_belt_videos.py            # downloads up to 2.2 GB, once, then takes some 15 minutes
     python3 src/get_belt_videos.py --keep     # keep the downloaded videos
 
 Writes data/belt_videos/train/<part>/*.jpg, which training uses by itself. The bricks are found and
@@ -25,39 +25,81 @@ from training_data import base_dir
 PAGE = "https://mostwiedzy.pl/en/open-research-data/video-of-lego-bricks-on-conveyor-belt-{}/download"
 PAGES = {
     "Bricks_narrow": "narrow-brics,804033741841736-0",
+    "Bricks_special": "special-brics,804033746846822-0",
     "Bricks_wide": "wide-brics,804033744844325-0",
     "Plates_narrow": "narrow-plates,30309180333507-0",
+    "Plates_narrow_special": "narrow-special-plates,30309210535810-0",
     "Slopes_arcs_and_rainbows": "slopes-arcs-and-rainbows,303092256356100-0",
     "Tiles_and_panels": "tiles-and-panels,11131028461146771-0",
     "Tiles_with_studs": "tiles-with-studs,11131026521152521-0",
 }
 # Which part each video shows (checked by eye; the authors do not say), and the seconds at which something is
-# recorded that is no single whole brick: pieces of a white brick on the white belt, or two bricks as one
+# recorded that is no single whole brick: pieces of a white brick on the white belt, two bricks as one, or a flap of
+# the belt. (20, 30) leaves out everything between these
 VIDEOS = {
     "Bricks_narrow-03": ("3622", []),
     "Bricks_narrow-04": ("3005", [1.6, 2.1]),
     "Bricks_narrow-05": ("3004", [0.9]),
     "Bricks_narrow-11": ("3010", [1.9, 4.4, 21.7]),
+    "Bricks_narrow-13": ("3008", []),
     "Bricks_narrow-14": ("3009", [12.8, 16.7, 17.2, 32.3]),
+    "Bricks_special-03": ("2458", []),
+    "Bricks_special-05": ("6232", []),
+    "Bricks_special-06": ("6249", []),
+    "Bricks_special-10": ("30000", []),
+    "Bricks_special-16": ("2653", []),
+    "Bricks_special-17": ("30136", [11.6]),
+    "Bricks_special-18": ("2877", [7.4]),
+    "Bricks_special-19": ("98283", []),
+    "Bricks_special-20": ("30236", []),
+    "Bricks_special-21": ("95820", []),
+    "Bricks_special-22": ("60476", []),
+    "Bricks_special-23": ("60475b", []),
+    "Bricks_special-25": ("2921", [2.6, 3.5]),
+    "Bricks_special-29": ("2357", []),
     "Bricks_wide-01": ("3003", [11.9]),
     "Bricks_wide-03": ("3002", [6.4, 10.7]),
     "Bricks_wide-04": ("3001", [16.2, 45.3]),
+    "Bricks_wide-05": ("2456", []),
+    "Bricks_wide-06": ("3007", []),
     "Plates_narrow-01": ("3024", []),
     "Plates_narrow-02": ("3023", [13.8]),
+    "Plates_narrow-03": ("3666", []),
     "Plates_narrow-04": ("3710", [7.3, 7.8, 10.5, 11.0, 17.4, 17.8]),
+    "Plates_narrow-05": ("3460", [5.7]),
+    "Plates_narrow-06": ("3623", []),
+    "Plates_narrow_special-02": ("63868", []),
+    "Plates_narrow_special-03": ("14704", []),
+    "Plates_narrow_special-04": ("44302a", []),
+    "Plates_narrow_special-05": ("44301a", []),
+    "Plates_narrow_special-06": ("14418", []),
+    "Plates_narrow_special-10": ("60470b", [1.8, 2.7, 8.7]),
+    "Plates_narrow_special-13": ("11476", []),
+    "Plates_narrow_special-15": ("92280", [1.3, 7.8, 11.0]),
+    "Plates_narrow_special-16": ("2420", []),
     "Slopes_arcs_and_rainbows-01": ("3040b", [4.3, 8.9]),
     "Slopes_arcs_and_rainbows-02": ("3039", []),
+    "Tiles_and_panels-02": ("11477", [1.7, 5.6, 13.3, 17.2, 22.1, 26.9, (28.8, 999)]),
     "Tiles_and_panels-03": ("85984", [1.9, 9.7, 14.6, 19.5]),
     "Tiles_and_panels-05": ("15068", [0.9, 7.4, 13.1, 15.5, 16.2, 19.2, 21.1, 23.9, 26.6, 29.4, 32.7, 36.8]),
     "Tiles_and_panels-07": ("87079", [0.5, 2.3, 3.3, 5.6, 8.5, 12.4, 13.4]),
+    "Tiles_and_panels-11": ("2431", [3.9, 8.8, 13.6, 17.5, 20.4, 25.3, 29.1]),
+    "Tiles_and_panels-12": ("63864", [4.5, 5.2, 10.1]),
     "Tiles_and_panels-14": ("3069b", [2.4, 7.3, 19.0, 23.9, 27.7, 29.3, 32.6, 37.5]),
     "Tiles_and_panels-15": ("3069b", [3.7, 7.1, 10.1, 10.4, 11.6]),
+    "Tiles_with_studs-02": ("87580", [0.4, 5.3]),
     "Tiles_with_studs-06": ("15573", [2.7, 7.5]),
 }
 SKIP_WITHIN = 0.3  # seconds
 SIZE = (1280, 720)
 BELT = (0.015, 0.055, 0.985, 0.93)  # the part of these pictures that shows the belt
 PICTURES = 5  # per brick
+
+
+def left_out(moment, skip):
+    """Whether something at this second is on the list."""
+    spans = (s if isinstance(s, tuple) else (s - SKIP_WITHIN, s + SKIP_WITHIN) for s in skip)
+    return any(start <= moment <= end for start, end in spans)
 
 
 def brick_pictures(video, skip=()):
@@ -96,7 +138,7 @@ def brick_pictures(video, skip=()):
         for track in ready:
             seen = crops.pop(track.id)
             if track.best.brick_count() == 1 and not track.barely_seen and \
-                    all(abs(number / per_second - s) > SKIP_WITHIN for s in skip):
+                    not left_out(number / per_second, skip):
                 bricks.append([seen[i] for i in np.unique(np.linspace(0, len(seen) - 1, PICTURES).astype(int))])
     source.release()
     return bricks

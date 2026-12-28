@@ -29,6 +29,7 @@ export default function SettingsPage() {
     const [centerTolerance, setCenterTolerance] = useState(0.15);
     const [edgeMargin, setEdgeMargin] = useState(20);
 
+    const [partSets, setPartSets] = useState<Record<string, string[]>>({});
     const [side, setSide] = useState<{
         camera: { type: string, source: number, url: string | null, video_file: string | null } | null,
         running: boolean, background: boolean, ready: boolean, elevation: number | null, error: string | null
@@ -68,6 +69,15 @@ export default function SettingsPage() {
             if (data.video_playback_speed) setPlaybackSpeed(data.video_playback_speed);
         } catch (e) {
             // Silently fail
+        }
+    };
+
+    const loadPartSets = async () => {
+        try {
+            const res = await fetch(`${API_URL}/settings/part_sets`, { signal: AbortSignal.timeout(3000) });
+            if (res.ok) setPartSets(await res.json());
+        } catch (e) {
+            // The parts can still be typed
         }
     };
 
@@ -422,6 +432,7 @@ export default function SettingsPage() {
     useEffect(() => {
         loadSettings();
         loadVideos();
+        loadPartSets();
         loadDetectorParams();
     }, []);
 
@@ -547,6 +558,19 @@ export default function SettingsPage() {
                                             onChange={(e) => setParts(e.target.value)}
                                             className="w-full bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-sm text-zinc-200 font-mono"
                                         />
+                                        <div className="flex flex-wrap items-center gap-2 mt-2">
+                                            {Object.entries(partSets).map(([name, numbers]) => (
+                                                <button
+                                                    key={name}
+                                                    type="button"
+                                                    onClick={() => setParts(numbers.join(", "))}
+                                                    className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-1.5 rounded text-xs font-bold capitalize"
+                                                >
+                                                    {name} ({numbers.length})
+                                                </button>
+                                            ))}
+                                            <span className="text-xs text-zinc-400">{parts.split(/[\s,]+/).filter(Boolean).length} chosen. More parts take longer to train.</span>
+                                        </div>
                                     </div>
                                     <div>
                                         <label className="text-xs text-zinc-500 block mb-1">Epochs</label>

@@ -50,14 +50,30 @@ def thin(names, limit):
     return [names[i] for i in np.linspace(0, len(names) - 1, limit).astype(int)]
 
 
+# Folders whose number means another part in the LDraw library
+OTHER_NUMBERS = {"30237b": "95820", "3673_2780": "2780"}
+
+
+def folder_part(folder, parts):
+    """
+    Which of `parts` a folder of the archive shows, or None.
+
+    Folders such as 3003_6223 hold two part numbers that look alike; the first is used. The archive leaves out letters
+    that LDraw adds for the mould, as in 3068 for 3068b.
+    """
+    number = OTHER_NUMBERS.get(folder) or folder.split("_")[0]
+    if number in parts:
+        return number
+    return next((p for p in parts if p[:-1] == number and p[-1].isalpha()), None)
+
+
 def extract(archive, out, parts, train_limit=400, test_limit=40):
     counts = {}
     with zipfile.ZipFile(archive) as z:
         by_part = defaultdict(list)
         for name in z.namelist():
             if name.lower().endswith(".jpg"):
-                # Folders such as 3003_6223 hold two part numbers that look alike; the first is used
-                by_part[PurePosixPath(name).parent.name.split("_")[0]].append(name)
+                by_part[folder_part(PurePosixPath(name).parent.name, parts)].append(name)
         for part in parts:
             train, test = split_by_time(by_part.get(part, []))
             if not train or not test:
