@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Lego Sorter | Debug Console",
-  description: "Control operational interface for the Lego Sorter system",
+  title: "Lego Sorter",
+  description: "Set up, teach and run the Lego sorter",
 };
 
 export default function RootLayout({

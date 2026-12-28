@@ -156,3 +156,12 @@ def correct(item: int, correction: Correction):
         raise HTTPException(status_code=404, detail="No such brick")
     _engine().part_weights = get_inventory().part_weights()  # the next bricks profit from it
     return {"message": f"Recorded as {correction.part}{' ' + color if color else ''}"}
+
+
+@router.post("/inventory/items/{item}/reopen")
+def reopen(item: int):
+    """Undo a correction: the brick waits to be checked again."""
+    if not get_inventory().reopen(item):
+        raise HTTPException(status_code=404, detail="No such brick")
+    _engine().part_weights = get_inventory().part_weights()
+    return {"message": "The brick waits to be checked again"}

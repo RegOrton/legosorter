@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 from camera import Camera
 import inventory_api
+import workflow
 from training_data import PART_ID
 import torchvision.transforms as transforms
 from typing import Dict, Any, List
@@ -23,6 +24,7 @@ logger = logging.getLogger("API")
 app = FastAPI(title="Lego Sorter Vision API")
 
 app.include_router(inventory_api.router)
+app.include_router(workflow.router)
 
 # Video file storage directory
 VIDEO_UPLOAD_DIR = Path("/app/output/video_uploads")
@@ -79,7 +81,7 @@ def get_camera():
             camera = None
     return camera
 
-inventory_api.get_camera = get_camera
+inventory_api.get_camera = workflow.get_camera = get_camera
 
 def open_side_camera():
     """Start the second camera as the settings say. Returns the SideCamera, or None if there is none or it fails."""

@@ -316,7 +316,9 @@ class CameraCalibration:
     """Collects bricks of one known part that go past the camera, and works out the camera from them."""
 
     BRICKS = 3
-    MAX_MISMATCH = 0.7  # mm; the right part gives 0.1 to 0.5 on real belt videos
+    MAX_MISMATCH = 0.7  # mm; the right part mostly gives 0.1 to 0.6 on real belt videos
+    MAX_ONE = 0.9  # mm; for a single brick. An average can hide a bad one
+    EXTRA = 3  # bricks asked for to replace ones that were seen badly
 
     def __init__(self, part, shapes):
         """
@@ -327,6 +329,7 @@ class CameraCalibration:
         self.part = part
         self.shapes = shapes
         self.bricks = []
+        self.replaced = 0
         self.pose = None  # CameraPose once finished successfully
         self.side = None  # SideCamera, if there is a second one to work out too
         self.side_bricks, self.pairs = [], []
@@ -354,7 +357,7 @@ class CameraCalibration:
             return False
         self.bricks.append(outlines)
         self.side_bricks.append(list(side_outlines))
-        self.pairs += pairs
+        self.pairs.append(list(pairs))
         self.belt_box, self.frame_shape = belt_box, frame_shape
         self.message = f"{len(self.bricks)} of {self.BRICKS} bricks seen"
         return len(self.bricks) == self.BRICKS
@@ -364,10 +367,31 @@ class CameraCalibration:
         first, last = ((o.max(axis=0) + o.min(axis=0)) / 2 for o in (outlines[0], outlines[-1]))
         return np.linalg.norm(last - first)
 
+    def _each(self, pose):
+        """How far each brick is from what it should look like, in mm."""
+        view = pose.at(self.frame_shape)
+        seen = [sightings(outlines, self.belt_box, view) for outlines in self.bricks]
+        return [mismatch(self.shapes, s, view) if s else np.inf for s in seen]
+
+    def _leave_out(self, brick):
+        """Drop a brick, so that the next one can take its place."""
+        for kept in (self.bricks, self.side_bricks, self.pairs):
+            del kept[brick]
+        self.replaced += 1
+        self.message = f"One brick was not seen well. Run one more {self.part} past"
+
     def solve(self):
-        """Takes some 15 seconds for each camera."""
+        """
+        Takes some 15 seconds for each camera.
+
+        If the outlines do not fit well, `finished` stays False and the worst brick is dropped: go on with `add`.
+        """
         self.message = "Working out where the camera is"
         pose, off = fit_camera(self.bricks, self.shapes, self.belt_box, self.frame_shape)
+        each = self._each(pose)
+        if (off > self.MAX_MISMATCH or max(each) > self.MAX_ONE) and self.replaced < self.EXTRA:
+            self._leave_out(int(np.argmax(each)))
+            return
         if off <= self.MAX_MISMATCH:
             self.pose = pose
             self.message = (f"The picture shows {pose.frame_width_mm:.0f} mm of belt, seen from {pose.elevation:.0f} "
@@ -389,8 +413,8 @@ class CameraCalibration:
         if off > self.MAX_MISMATCH:
             return f"The second camera's outlines do not fit ({off:.1f} mm off), so it is not used"
         main, side = self.pose.at(self.frame_shape), pose.at(shape)
-        link, error = Link.fit([main.on_belt(a, HEIGHT) for a, _ in self.pairs],
-                               [side.on_belt(b, HEIGHT) for _, b in self.pairs])
+        pairs = [pair for brick in self.pairs for pair in brick]
+        link, error = Link.fit([main.on_belt(a, HEIGHT) for a, _ in pairs], [side.on_belt(b, HEIGHT) for _, b in pairs])
         if error > FITS:
             return f"The two cameras do not agree on where the bricks were ({error:.0f} mm off), so the second is not used"
         self.side_pose, self.link = pose, link

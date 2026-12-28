@@ -1,53 +1,13 @@
 "use client";
 import { useCallback, useEffect, useState } from 'react';
-
-const API_URL = "http://localhost:8000";
+import { PickList } from '@/components/PickList';
+import { API_URL, call, label, quiet, type Box, type Item, type Sorting } from '@/components/api';
 
 type Part = { part: string; name: string | null; color: string | null; count: number; unsure: number; boxes: { box: number; count: number }[] };
-type Suggestion = { part: string; name: string; image: string };
-type Item = { id: number; box: number; part: string; name: string | null; color: string | null; unsure: number; confidence: number; alternatives: string[]; has_image: number; suggestions: Suggestion[] | null };
-type Box = { id: number; count: number; capacity: number; status: string };
-type Plan = { boxes: { box: number; items: Item[] }[]; missing: Record<string, number> };
-type Sorting = {
-    active: boolean;
-    added: number;
-    checked: number;
-    box_changes: { full: number; next: number }[];
-    current_box: Box | null;
-    recent: Item[];
-    finder: { waiting: number; asked: number; message: string | null };
-    error: string | null;
-};
 type View = { title: string; query: string };
 
 const card = "bg-zinc-900 rounded-xl border border-zinc-800 p-6";
 const input = "bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-sm text-zinc-200";
-const quiet = "bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-1.5 rounded text-xs font-bold";
-
-async function call(path: string, method = 'GET', body?: unknown) {
-    const res = await fetch(`${API_URL}${path}`, {
-        method,
-        headers: body ? { 'Content-Type': 'application/json' } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : "The request was not understood");
-    return data;
-}
-
-/** Reads "3001 red x2, 3020" as { "3001 red": 2, "3020": 1 }. */
-function parseList(text: string) {
-    const wanted: Record<string, number> = {};
-    for (const line of text.split(/[\n,;]+/)) {
-        const match = line.trim().match(/^([A-Za-z0-9_-]+(?:\s+[A-Za-z]{2,})*)(?:\s+x?\s*(\d+))?$/);
-        const key = match?.[1].replace(/\s+/g, " ").toLowerCase();
-        if (match && key) wanted[key] = (wanted[key] ?? 0) + Number(match[2] ?? 1);
-        else if (line.trim()) throw new Error(`Cannot read "${line.trim()}". Write a part number, a colour if it matters, and how many, such as 3001 red x2`);
-    }
-    return wanted;
-}
-
-const label = (i: { part: string; color: string | null }) => i.color ? `${i.part} ${i.color}` : i.part;
 
 function Picture({ item }: { item: Item }) {
     return item.has_image
@@ -62,8 +22,6 @@ export default function InventoryPage() {
     const [text, setText] = useState("");
     const [view, setView] = useState<View | null>(null);
     const [items, setItems] = useState<Item[]>([]);
-    const [list, setList] = useState("");
-    const [plan, setPlan] = useState<Plan | null>(null);
     const [taken, setTaken] = useState<number[]>([]);
     const [message, setMessage] = useState<string | null>(null);
 
@@ -168,41 +126,7 @@ export default function InventoryPage() {
 
                     <section className={card}>
                         <h3 className="font-bold mb-1">Collect a list of parts</h3>
-                        <p className="text-sm text-zinc-400 mb-4">One part per line, with a colour if it matters, and how many. You get the fewest boxes to open.</p>
-                        <label htmlFor="list" className="sr-only">Parts to collect</label>
-                        <textarea id="list" rows={3} value={list} onChange={(e) => setList(e.target.value)} placeholder={"3001 red x4\n3020"} className={`${input} w-full font-mono mb-3`} />
-                        <button
-                            onClick={() => act(async () => setPlan(await call('/inventory/plan', 'POST', { parts: parseList(list) })))}
-                            className="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-lg text-sm font-bold"
-                        >
-                            Find Boxes
-                        </button>
-                        {plan && (
-                            <ol className="mt-4 space-y-2 text-sm">
-                                {plan.boxes.map((step) => (
-                                    <li key={step.box} className="flex justify-between items-center gap-3 border-t border-zinc-800 pt-2">
-                                        <span>
-                                            <b>Box {step.box}:</b>{' '}
-                                            {Object.entries(step.items.reduce<Record<string, number>>((n, i) => ({ ...n, [label(i)]: (n[label(i)] ?? 0) + 1 }), {}))
-                                                .map(([part, n]) => `${n} × ${part}`).join(', ')}
-                                            {step.items.some((i) => i.unsure) && <span className="text-amber-300"> (some unsure)</span>}
-                                        </span>
-                                        <button
-                                            className={quiet}
-                                            onClick={() => {
-                                                take(step.items.map((i) => i.id));
-                                                setPlan({ ...plan, boxes: plan.boxes.filter((s) => s !== step) });
-                                            }}
-                                        >
-                                            Taken
-                                        </button>
-                                    </li>
-                                ))}
-                                {Object.entries(plan.missing).map(([part, n]) => (
-                                    <li key={part} className="text-amber-300">Not in stock: {n} × {part}</li>
-                                ))}
-                            </ol>
-                        )}
+                        <PickList act={act} />
                     </section>
                 </div>
 

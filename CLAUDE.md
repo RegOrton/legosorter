@@ -102,6 +102,18 @@ docker-compose down
 
 **Vision API** runs on `http://localhost:8000` when container is running.
 
+### Working With the Web App
+
+`http://localhost:3000` opens the workflow page. It shows the next step at the top and five stages, each done on the page itself:
+
+1. **Set up**: camera, empty belt, measuring with three bricks, seams of the belt
+2. **Teach**: choose the parts (24 common ones, or 100 with special bricks), download pictures, train
+3. **Sort**: start and stop, which box to put under the belt, the latest bricks
+4. **Check**: one doubtful brick after another. Press 1 to 9 for the right part, S to skip; every answer can be undone
+5. **Find**: a list of parts, and the fewest boxes to open for it
+
+The state comes from `GET /workflow` (`workflow.py`), which only reads. Downloads run in the background: `POST /downloads/photos` or `/downloads/belt_videos`. The other pages remain for details: Live View (the former dashboard), Inventory, Capture Photos, Training Center and Settings.
+
 ### Training the Model
 
 Training teaches a MobileNetV3 backbone to sort images into parts, then keeps its 128-number embedding and builds the reference database from it. The live engine switches to the new model by itself.
@@ -260,7 +272,7 @@ curl -X POST "http://localhost:8000/inference/detector/params?belt_region=0,0.06
 
 1. Calibrate the background, start the belt.
 2. Settings > Detector > Calibrate With Three Bricks, or `curl -X POST "http://localhost:8000/inference/camera/calibrate?part=3001"`.
-3. Run three bricks of that part past, one at a time, away from the edge. Long ones work best. The result comes after some 15 seconds.
+3. Run three bricks of that part past, one at a time, away from the edge. Long ones work best. The result comes after some 15 seconds. If one was seen badly, it asks for another, up to three times.
 
 - The result is the setting `camera_pose`: belt width in mm, elevation, field of view. `calibration_status` shows it under `camera`. If it says something far from where the camera is, the part number was wrong. Repeat when the camera moves.
 - It takes some 0.15 seconds per brick on a PC, because only the 8 likeliest parts are compared. It has not been timed on a Raspberry Pi.
@@ -368,6 +380,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`get_real_photos.py`** - Downloads real LEGO photos and splits them into training and test sets
 - **`get_belt_videos.py`** - Downloads videos of LEGO bricks on a real belt and crops the bricks for training
 - **`inventory.py`** - Which brick is in which box: filling boxes, search, picking plans, corrections
+- **`workflow.py`** - The state of every step and what to do next, for the start page; downloads in the background
 - **`inventory_api.py`** - HTTP endpoints for sorting and the inventory
 - **`photo_capture.py`** - Saves labelled photos of bricks passing the camera, for training and testing
 - **`settings_manager.py`** - Persistent settings storage (dataset, epochs, batch_size, camera_type) saved to JSON
@@ -397,13 +410,15 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 
 ### Frontend (`frontend/app/`)
 
-- **`page.tsx`** - Main dashboard with live video feed, bounding box visualization, auto-classification pipeline indicator, calibration controls, and machine controls
+- **`page.tsx`** - The workflow: set up, teach, sort, check, find
+- **`live/page.tsx`** - Dashboard with live video feed, bounding box visualization, auto-classification pipeline indicator, calibration controls, and machine controls
 - **`inventory/page.tsx`** - Sorting into boxes, part search, collecting a list of parts, checking unsure bricks
 - **`capture/page.tsx`** - Collect labelled photos on your own belt, and delete bad ones
 - **`training/page.tsx`** - Training dashboard with live training images, logs, calibration background display, and training controls
 - **`settings/page.tsx`** - Settings page for configuring dataset, training parameters, camera source, and video file upload
 - **`layout.tsx`** - Root layout
 - **`globals.css`** - Tailwind CSS styles
+- **`../components/`** - Shared parts: `api.ts` (calls and types), `CheckBricks.tsx`, `PickList.tsx`, `Header.tsx`
 
 ### Data Directories
 

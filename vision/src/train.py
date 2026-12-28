@@ -453,7 +453,7 @@ class Trainer:
         os.replace(unfinished, final)
         save_reference_db(db_path, source.parts, references)
         info_path.write_text(json.dumps({"recipe": RECIPE, "dataset": dataset_type, "level": level, "parts": source.parts,
-                                         "steps": steps, "accuracy": accuracy, "tested_on": tested_on}, indent=2))
+                                         "steps": steps, "checked": getattr(source, "checked", 0), "accuracy": accuracy, "tested_on": tested_on}, indent=2))
         state.log(f"Right part first time: {accuracy:.0%} of {tested_on}" +
                   (f" (last model: {before:.0%})" if before is not None else ""))
         state.log("Training complete. The new model is in use.")

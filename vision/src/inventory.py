@@ -334,6 +334,16 @@ class Inventory:
         with self._change() as db:
             db.execute("UPDATE items SET suggestions = ? WHERE id = ?", (json.dumps(suggestions), item))
 
+    def reopen(self, item):
+        """Undo `correct`: the brick is as it was first recorded, and waits to be checked. Returns whether there is one."""
+        with self._change() as db:
+            return db.execute("""UPDATE items SET part_id = seen_as, color = seen_color, unsure = 1, checked = 0
+                                 WHERE id = ?""", (item,)).rowcount > 0
+
+    def unsure_count(self):
+        """How many bricks in stock wait to be checked."""
+        return self._rows("SELECT COUNT(*) AS n FROM items WHERE unsure AND removed_at IS NULL")[0]["n"]
+
     def part_weights(self):
         """
         What the bricks checked by a person say about which parts to expect, as {part: weight}.

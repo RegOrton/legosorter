@@ -118,9 +118,28 @@ def test_bricks_that_turn_on_the_way_are_refused(geometry, resting):
     for start in (10, 75, 130):
         rolling = [passing(resting[1][0], (160, 90, 50), turn=start + 25 * i)[i] for i in range(9)]
         calibration.add(rolling, BELT, SHAPE)
+        last = rolling
+    for _ in range(calibration.EXTRA):  # each time it asks for another brick
+        calibration.solve()
+        assert not calibration.finished and "one more" in calibration.message and calibration.add(last, BELT, SHAPE)
     calibration.solve()
     assert calibration.finished and calibration.pose is None, calibration.message
     assert "do not fit" in calibration.message
+
+
+@pytest.mark.slow
+def test_one_badly_seen_brick_is_replaced(geometry, resting):
+    camera, calibration = (160, 90, 50), geometry.CameraCalibration("syn-brick-2x4", resting[1])
+    bricks = [passing(resting[1][0], camera, y, turn) for y, turn in ((5, 10), (-15, 75), (12, 130))]
+    spoiled = [o * [1.0, 1.0] + [0, 25] * (o[:, 1:] > o[:, 1].mean()) for o in bricks[1]]  # with its shadow
+    for outlines in (bricks[0], spoiled, bricks[2]):
+        calibration.add(outlines, BELT, SHAPE)
+    calibration.solve()
+    assert not calibration.finished and len(calibration.bricks) == 2
+    assert calibration.bricks[0] is bricks[0] and calibration.bricks[1] is bricks[2]
+    assert calibration.add(bricks[1], BELT, SHAPE)
+    calibration.solve()
+    assert calibration.pose.frame_width_mm == pytest.approx(160, rel=0.03)
 
 
 @pytest.fixture

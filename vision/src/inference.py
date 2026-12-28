@@ -273,8 +273,8 @@ class InferenceEngine:
         except Exception as e:
             logger.error(f"Camera calibration failed: {e}")
             calibration.message, calibration.finished = f"Camera calibration failed: {e}", True
-        if self.camera_calibration is not calibration:
-            return  # cancelled meanwhile
+        if self.camera_calibration is not calibration or not calibration.finished:
+            return  # cancelled meanwhile, or it needs another brick
         self.camera_calibration = None
         if calibration.pose:
             pose = self.camera_pose = calibration.pose

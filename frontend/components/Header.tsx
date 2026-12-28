@@ -32,19 +32,25 @@ export function Header() {
     };
 
     return (
-        <header className="flex h-16 items-center border-b border-zinc-800 px-6 bg-zinc-950/50 backdrop-blur-md sticky top-0 z-50">
-            <div className="flex items-center gap-6">
+        <header className="flex min-h-16 flex-wrap items-center gap-y-2 py-2 border-b border-zinc-800 px-4 sm:px-6 bg-zinc-950/90 backdrop-blur-md sticky top-0 z-50">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                 <div className="flex items-center gap-3">
                     <div className="h-6 w-6 rounded bg-gradient-to-br from-red-500 to-yellow-500" />
-                    <h1 className="text-lg font-bold tracking-tight text-white">Lego Sorter <span className="text-zinc-500 font-normal">| Debug Console</span></h1>
+                    <h1 className="text-lg font-bold tracking-tight text-white">Lego Sorter</h1>
                 </div>
 
-                <nav className="flex items-center gap-1 ml-6 pl-6 border-l border-zinc-800 h-8">
+                <nav className="flex flex-wrap items-center gap-1 sm:pl-6 sm:border-l border-zinc-800">
                     <Link
                         href="/"
                         className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${isActive("/")}`}
                     >
-                        Dashboard
+                        Workflow
+                    </Link>
+                    <Link
+                        href="/live"
+                        className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all ${isActive("/live")}`}
+                    >
+                        Live View
                     </Link>
                     <Link
                         href="/inventory"
@@ -78,20 +84,15 @@ export function Header() {
                 {visionApiHealthy ? (
                     <div className="flex items-center gap-2 px-3 py-1 rounded-full border bg-green-500/10 border-green-500/50">
                         <div className="h-2 w-2 rounded-full bg-green-500" />
-                        <span className="text-xs font-medium text-green-400">Vision API Online</span>
+                        <span className="text-xs font-medium text-green-400">Vision service online</span>
                     </div>
                 ) : (
                     <div className="flex items-center gap-2 px-3 py-1 rounded-full border bg-red-500/10 border-red-500/50">
                         <div className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-                        <span className="text-xs font-medium text-red-400">Vision API Offline</span>
+                        <span className="text-xs font-medium text-red-400">Vision service offline</span>
                     </div>
                 )}
 
-                {/* Frontend Status */}
-                <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/50">
-                    <div className="h-2 w-2 rounded-full bg-blue-500" />
-                    <span className="text-xs font-medium text-blue-400">Frontend Online</span>
-                </div>
             </div>
         </header>
     );
