@@ -118,12 +118,12 @@ The state comes from `GET /workflow` (`workflow.py`), which only reads. Download
 
 Training teaches a MobileNetV3 backbone to sort images into parts, then keeps its 128-number embedding and builds the reference database from it. The live engine switches to the new model by itself.
 
-Which parts are learned is the `parts` setting (Settings page, or `POST /settings`). Each needs a file in the LDraw library or `input/dat_files/`.
+Which parts are learned is the `parts` setting (workflow page, Settings page, or `POST /settings`). There are two ready-made sets (`training_data.PART_SETS`, `GET /settings/part_sets`): 24 common parts, or 100 that add slopes, curves, wedges, round parts, brackets, hinges and Technic parts. Only pictures of the chosen parts are kept, so choose the parts before downloading. Each needs a file in the LDraw library or `input/dat_files/`.
 
 **Get real photos first (strongly recommended)**. Drawings alone are weaker on a real camera:
 ```bash
 docker-compose exec vision python3 src/get_real_photos.py   # 1.6 GB, once
-docker-compose exec vision python3 src/get_belt_videos.py   # 1.5 GB, once: 18 parts filmed on a real belt
+docker-compose exec vision python3 src/get_belt_videos.py   # up to 2.2 GB, once: 51 parts filmed on a real belt
 ```
 The videos are licensed CC BY-NC-SA: not for commercial use. See Accuracy for what they bring.
 
