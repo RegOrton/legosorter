@@ -13,10 +13,7 @@ from brick_size import find_outline, rectangle
 
 def crop_brick(frame, box, fill=0.85):
     """Square crop centred on a brick, whose long side covers `fill` of the crop."""
-    x, y, w, h = box['x'], box['y'], box['width'], box['height']
-    side = max(int(round(max(w, h) / fill)), 8)
-    x0 = int(round(x + w / 2 - side / 2))
-    y0 = int(round(y + h / 2 - side / 2))
+    x0, y0, side = crop_window(box, fill)
     fh, fw = frame.shape[:2]
     left, top = max(-x0, 0), max(-y0, 0)
     right, bottom = max(x0 + side - fw, 0), max(y0 + side - fh, 0)
@@ -24,6 +21,12 @@ def crop_brick(frame, box, fill=0.85):
     if left or top or right or bottom:
         crop = cv2.copyMakeBorder(crop, top, bottom, left, right, cv2.BORDER_REPLICATE)
     return crop.copy()
+
+
+def crop_window(box, fill=0.85):
+    """Where `crop_brick` cuts: (left, top, side) in pixels of the frame."""
+    side = max(int(round(max(box['width'], box['height']) / fill)), 8)
+    return (int(round(box['x'] + box['width'] / 2 - side / 2)), int(round(box['y'] + box['height'] / 2 - side / 2)), side)
 
 
 def box_overlap(a, b):
@@ -43,6 +46,7 @@ class Views:
         self.sizes = []  # ((long side, short side) in pixels, (x, y) where it was), one per frame
         self.colors = []  # Lab colour in each frame in which it could be measured
         self.outlines = []  # points (n, 2) around it in each frame, in pixels. None for bricks that touch another
+        self.looks = []  # (crop, its `crop_window`, outline) for each of those
 
     def add(self, center, crop, size=None, color=None):
         """Add what one frame shows."""
@@ -78,16 +82,19 @@ class Sightings(Views):
         self.frames = 0
         self.splits = {}  # number of bricks: [one list of (center, crop, size, colour) per frame]
 
-    def add_frame(self, whole, parts, outline=None):
+    def add_frame(self, whole, parts, outline=None, window=None):
         """
         Args:
             whole: (center, crop, size, colour) of everything together
             parts: The same for each brick, if several touch each other. Else an empty list
             outline: Points (n, 2) around everything together, in pixels
+            window: `crop_window` of the crop of everything together
         """
         self.add(*whole)
         if outline is not None:
             self.outlines.append(outline)
+            if window is not None:
+                self.looks.append((whole[1], window, outline))
         self.frames += 1
         if parts:
             self.splits.setdefault(len(parts), []).append(parts)
@@ -135,13 +142,13 @@ class CutOffSightings(Sightings):
         self.middle = np.array(middle, float)
         self.sides = 5  # how many sides of the belt it reached in these frames; fewer is better
 
-    def add_frame(self, whole, parts, outline=None, sides=1):
+    def add_frame(self, whole, parts, outline=None, window=None, sides=1):
         if sides > self.sides:
             return
         if sides < self.sides:
             self.__init__(self.id, self.middle)
             self.sides = sides
-        super().add_frame(whole, parts, outline)
+        super().add_frame(whole, parts, outline, window)
 
     def add(self, center, crop, size=None, color=None):
         self._keep_nearest(self, center, crop, color)
@@ -175,6 +182,9 @@ class Track(Sightings):
         self.still_since = self.center  # where it was when it last moved
         self.classified = False
         self.is_belt = False  # set by the engine: a seam or flap of the belt, see belt_marks.py
+        self.classified_before = False  # classified in an earlier frame, so that more views would come too late
+        self.side = Views(track_id)  # what the second camera saw, see side_camera.py
+        self.pairs = []  # (centre for the main camera, centre for the second one), for calibrating them
         self.cut_off = CutOffSightings(track_id, middle)  # only used while it was never fully visible
 
     def predicted(self):
@@ -247,6 +257,7 @@ class BrickTracker:
         belt = belt_box or (0, 0, width, height)
         for track in self.tracks:
             track.unseen += steps
+            track.classified_before = track.classified
         pairs = self._match(boxes, width)
         matched_tracks = {t for t, _ in pairs}
         matched_boxes = {b for _, b in pairs}
@@ -331,18 +342,19 @@ class BrickTracker:
             return
         outline = find_outline(frame, box)
         whole = track.center, crop_brick(frame, box), None, None
-        parts, points = [], None
+        parts, points, window = [], None, None
         if outline:
             size, tight = outline
+            window = crop_window(tight)
             points = cv2.convexHull(np.concatenate(tight['shape']).astype(np.int32)).reshape(-1, 2)
             whole = track.center, crop_brick(frame, tight), size, self.measure_color(frame, tight)
             parts = [((b['x'] + b['width'] / 2, b['y'] + b['height'] / 2), crop_brick(picture, b),
                       rectangle(b['shape'][0].astype(np.float32)), self.measure_color(picture, b))
                      for picture, b in self.separate(frame, tight)]
         if sides:
-            track.cut_off.add_frame(whole, parts, points, sides)
+            track.cut_off.add_frame(whole, parts, points, window, sides)
         else:
-            track.add_frame(whole, parts, points)
+            track.add_frame(whole, parts, points, window)
 
     def _ready(self, track, gone, width):
         if track.hits < self.min_hits:

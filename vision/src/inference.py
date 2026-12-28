@@ -56,6 +56,7 @@ SCALE = 16.0
 # taught, a quarter are below that and two thirds below FAMILIAR_FROM
 UNKNOWN_BELOW, FAMILIAR_FROM = 0.55, 0.7
 OUTLINE_CANDIDATES = 8  # only the likeliest parts are compared by outline, which takes some 20 ms each
+DOUBTFUL = 0.5  # highest confidence for a part whose outline does not really fit
 WORTH_NAMING = 0.03  # least confidence of an alternative that is offered
 
 
@@ -164,6 +165,7 @@ class InferenceEngine:
         self.belt_camera = BeltCamera(settings_manager.get("frame_width_mm"), settings_manager.get("camera_elevation"),
                                       settings_manager.get("camera_field_of_view", FIELD_OF_VIEW))
 
+        self.side = None  # SideCamera, if there is a second camera
         self.capture = None  # PhotoCapture while labelled photos are being collected
         self.part_weights = {}  # {part: how much more likely it is, as a logarithm}, see Inventory.part_weights
         self.sorter = None  # Sorter while bricks are being recorded in the inventory
@@ -246,9 +248,20 @@ class InferenceEngine:
         long_side, short_side = np.median(sizes, axis=0)
         return float(long_side), float(short_side), None if elevations[0] is None else float(np.median(elevations))
 
+    def use_side_camera(self, side):
+        """Use this SideCamera from now on, or none. The one before is closed."""
+        with self._sorting_lock:
+            before, self.side = self.side, side
+            if self.camera_calibration:
+                self.stop_camera_calibration()
+        if before:
+            before.close()
+
     def start_camera_calibration(self, part, shapes):
         """Work out where the camera is from the next few bricks, all of this part. They are not classified."""
         self.camera_calibration = brick_geometry.CameraCalibration(part, shapes)
+        if self.side and self.side.detector.is_calibrated:
+            self.camera_calibration.side = self.side
         self.set_mode(InferenceMode.AUTO.value)
 
     def stop_camera_calibration(self):
@@ -266,6 +279,9 @@ class InferenceEngine:
         if calibration.pose:
             pose = self.camera_pose = calibration.pose
             get_settings_manager().set("camera_pose", [pose.frame_width_mm, pose.elevation, pose.field_of_view])
+            if self.side and calibration.side is self.side:
+                self.side.use(calibration.side_pose, calibration.link)
+                get_settings_manager().set("side_pose", self.side.saved())
         self.last_camera_message = calibration.message
         logger.info(calibration.message)
 
@@ -286,7 +302,8 @@ class InferenceEngine:
             embedding: Embedding of the brick
             size_mm: Result of `_size_mm`. If given, parts that cannot look that size lose out
             count: How many to return
-            sightings: Result of `_sightings`. If given, it is used instead of the size, which it includes
+            sightings: Result of `_sightings`, and what a second camera saw as (sightings, view, turn). If given, it is
+                used instead of the size, which it includes
 
         Returns:
             List of (part id, confidence). The confidence says how clearly a part leads over all others, and is
@@ -301,7 +318,7 @@ class InferenceEngine:
         familiar = (similarities.max() - UNKNOWN_BELOW) / (FAMILIAR_FROM - UNKNOWN_BELOW)
         if familiar < 0:
             return []
-        parts = self.reference_db['part_ids']
+        parts, misfit = self.reference_db['part_ids'], False
         scores = similarities * SCALE + [self.part_weights.get(p, 0.0) for p in parts]
         if sightings is not None:
             off = np.full(len(parts), np.nan)
@@ -309,10 +326,12 @@ class InferenceEngine:
                 if self.reference_db['shapes'][i]:
                     off[i] = brick_geometry.mismatch(self.reference_db['shapes'][i], *sightings)
             scores = scores + brick_geometry.log_odds(off)
+            # Of special bricks that the model was not taught, 46 in 100 got a confident wrong name, and 28 with this
+            misfit = off[int(np.argmax(scores))] > brick_geometry.GOOD_FIT
         elif size_mm is not None and self.reference_db.get('sizes') is not None:
             scores = scores + size_scores(size_mm[:2], self.reference_db['sizes'], size_mm[2])
         chances = np.exp(scores - scores.max())
-        chances *= min(familiar, 1) / chances.sum()
+        chances *= min(familiar, 1, DOUBTFUL if misfit else 1) / chances.sum()
         return [(parts[i], float(chances[i])) for i in np.argsort(-chances)[:count]]
 
     def _find_nearest_neighbor(self, embedding, size_mm=None):
@@ -461,6 +480,8 @@ class InferenceEngine:
         self._stop_at_loop = None
         if self.camera is not None and getattr(self.camera, 'camera_type', None) == 'video_file':
             self.camera.restart_video()
+            if self.side:
+                self.side.restart()
             self._stop_at_loop = self.camera.loops + 1
 
     def start_sorting(self, sorter):
@@ -515,24 +536,46 @@ class InferenceEngine:
         calibration = self.camera_calibration
         if calibration:
             belt = self.detector.belt_box(frame_shape[1], frame_shape[0])
-            if len(bricks) == 1 and calibration.add(track.outlines, belt, frame_shape):
+            if len(bricks) == 1 and calibration.add(track.outlines, belt, frame_shape, track.side.outlines, track.pairs):
                 threading.Thread(target=self._solve_camera, args=(calibration,), daemon=True).start()
             return
         for brick in bricks:
-            self._classify_brick(brick, len(bricks), track.barely_seen, frame_shape)
+            # The second camera does not tell bricks that touch apart
+            self._classify_brick(brick, len(bricks), track.barely_seen, frame_shape, track if len(bricks) == 1 else None)
 
-    def _classify_brick(self, brick, touching, barely_seen, frame_shape):
+    def _classify_brick(self, brick, touching, barely_seen, frame_shape, track=None):
         first, *others = brick.views(self.tracker.view_separation * frame_shape[1])
-        ok = self._run_classifier(first, others, brick.id, self._size_mm(brick.sizes, frame_shape), brick.colors,
-                                  self._sightings(brick.outlines, frame_shape))
+        from_side = track.side.views(self.tracker.view_separation * frame_shape[1]) if track and self.side else []
+        sightings = self._sightings(brick.outlines, frame_shape)
+        seen_from_side = self.side.sightings(track) if from_side and sightings else None
+        if seen_from_side:
+            sightings = (*sightings, seen_from_side)
+        ok = self._run_classifier(first, [*others, *from_side], brick.id, self._size_mm(brick.sizes, frame_shape), brick.colors,
+                                  sightings)
         if ok and self.state.current_prediction:
+            self.state.current_prediction['side_views'] = len(from_side)  # from the second camera
             self.state.current_prediction['touching'] = touching  # how many bricks were in contact, itself included
         if ok and barely_seen and self.state.current_prediction['color']:
             self.state.current_prediction['color_margin'] = 0.0  # such colours were often wrong on real belt videos
         if self.sorter:
             _, jpeg = cv2.imencode('.jpg', cv2.resize(first, (224, 224), interpolation=cv2.INTER_AREA))
             # A brick that could not be classified still falls into the box, so it is recorded too
-            self.sorter.add(self.state.current_prediction if ok else None, jpeg.tobytes())
+            self.sorter.add(self.state.current_prediction if ok else None, jpeg.tobytes(),
+                            self._evidence(brick, track, sightings))
+
+    def _evidence(self, brick, track, sightings):
+        """What part_finder.find needs to find out what a brick is, or None if its outline could not be compared."""
+        if not sightings or not brick.looks:
+            return None
+        from part_finder import pictures_of
+
+        seen, view, *more = sightings
+        pictures = pictures_of(brick.looks, view)
+        if more:
+            pictures += pictures_of(track.side.looks, more[0][1], more[0][2])
+        code = brick_color.PALETTE.get((self.state.current_prediction or {}).get('color'))
+        color = tuple(int(code[i:i + 2], 16) for i in (4, 2, 0)) if code else (150, 150, 150)
+        return {'seen': seen, 'view': view, 'more': more, 'pictures': pictures, 'color': color}
 
     def stop_capture(self):
         """Back to classifying. Returns the finished PhotoCapture, or None if none was running."""
@@ -716,6 +759,9 @@ class InferenceEngine:
 
             belt = self.detector.belt_box(frame.shape[1], frame.shape[0])
             ready = self.tracker.update(bounding_boxes, frame, belt, steps)
+            if self.side:
+                self.side.observe(self.tracker.tracks, self.camera_pose and self.camera_pose.at(frame.shape),
+                                  pairing=self.camera_calibration is not None)
             for track in ready:
                 track.is_belt = self._is_belt(track, frame.shape[0])
             ready = [track for track in ready if not track.is_belt]

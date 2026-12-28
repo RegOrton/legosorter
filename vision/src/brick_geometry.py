@@ -71,12 +71,13 @@ class _View:
         return (self.eye + (height - self.eye[2]) / ray[2] * ray)[:2]
 
 
-def resting_shapes(points, centre):
+def resting_places(points, centre):
     """
-    Corner points of a part in each way it can lie on the belt.
+    The ways a part can lie on the belt.
 
     Returns:
-        List of float32 arrays (n, 3) in mm, standing on z = 0 with their middle at x = y = 0
+        List of (axes (3, 3), offset (3,), corner points (n, 3)). For each, `points @ axes - offset` stands on z = 0
+        with its middle at x = y = 0
     """
     from brick_size import resting_directions
 
@@ -84,17 +85,28 @@ def resting_shapes(points, centre):
     polar, turn = np.arccos(1 - 2 * i / CORNERS), np.pi * (1 + 5 ** 0.5) * i
     outward = np.stack([np.sin(polar) * np.cos(turn), np.sin(polar) * np.sin(turn), np.cos(polar)])
     corners = points[np.unique((points @ outward).argmax(axis=0))]
-    shapes = []
+    places = []
     for down, share in zip(*resting_directions(points, centre)):
         if share < RARE:
             continue
         side = np.cross(down, [1.0, 0, 0] if abs(down[0]) < 0.9 else [0, 1.0, 0])
         side /= np.linalg.norm(side)
-        shape = corners @ np.stack([side, np.cross(-down, side), -down], axis=1)
-        shape[:, 2] -= shape[:, 2].min()
-        shape[:, :2] -= (shape[:, :2].max(axis=0) + shape[:, :2].min(axis=0)) / 2
-        shapes.append(shape.astype(np.float32))
-    return shapes
+        axes = np.stack([side, np.cross(-down, side), -down], axis=1)
+        shape = corners @ axes
+        low, high = shape.min(axis=0), shape.max(axis=0)
+        offset = np.array([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2]])
+        places.append((axes, offset, (shape - offset).astype(np.float32)))
+    return places
+
+
+def resting_shapes(points, centre):
+    """
+    Corner points of a part in each way it can lie on the belt.
+
+    Returns:
+        List of float32 arrays (n, 3) in mm, standing on z = 0 with their middle at x = y = 0
+    """
+    return [shape for _, _, shape in resting_places(points, centre)]
 
 
 def pack(shapes_by_part):
@@ -174,26 +186,68 @@ def _turned(shape, angles):
     return np.stack([cos * x - sin * y, sin * x + cos * y, np.broadcast_to(z, (len(angles), len(z)))], axis=-1)
 
 
-def mismatch(shapes, seen, view):
-    """How far, in mm, the best pose and turn of a part is from what was seen."""
+def mismatch(shapes, seen, view, *more):
+    """How far, in mm, the best pose and turn of a part is from what was seen. See `fit`."""
+    return fit(shapes, seen, view, *more)[0]
+
+
+def fit(shapes, seen, view, *more):
+    """The best of `fits`."""
+    return min(fits(shapes, seen, view, *more))
+
+
+def fits(shapes, seen, view, *more, promising=PROMISING):
+    """
+    The poses and turns of a part that come closest to what was seen.
+
+    Args:
+        shapes: Result of `resting_shapes`
+        seen: Result of `sightings`
+        view: The camera it was seen with
+        more: What other cameras saw of the same brick, each (seen, view, turn). `turn` is the angle in radians from
+            the first camera's directions on the belt to those of the other
+        promising: Poses that fit so many times worse than the best at first are left out
+
+    Returns:
+        List of (difference in mm, which of the shapes, turn in radians), up to two turns for each shape
+    """
+    cameras = [(seen, view, 0.0), *more]
+
+    def _all(shape, angles):
+        # A brick lies in one way only, so one pose and turn must explain what every camera saw
+        return np.mean([_differences(_turned(shape, angles + turn), s, v) for s, v, turn in cameras], axis=0)
+
     step = 2 * np.pi / TURNS
-    rough = [_differences(_turned(shape, np.arange(TURNS) * step), seen, view) for shape in shapes]
-    promising = min(r.min() for r in rough) * PROMISING
-    best = np.inf
-    for shape, differences in zip(shapes, rough):
-        if differences.min() > promising:
+    rough = [_all(shape, np.arange(TURNS) * step) for shape in shapes]
+    limit = min(r.min() for r in rough) * promising
+    found = []
+    for pose, (shape, differences) in enumerate(zip(shapes, rough)):
+        if differences.min() > limit:
             continue
         first = int(differences.argmin())
         # The runner-up may win when looked at closely, such as the same brick turned by half
         apart = np.abs((np.arange(TURNS) - first + TURNS // 2) % TURNS - TURNS // 2) > 2
         second = int(np.where(apart, differences, np.inf).argmin())
-        turns = [k * step for k in (first, second) if differences[k] <= promising]
-        for spread in (np.arange(-6, 7, 2), np.arange(-1, 2)):
-            tried = np.concatenate([t + np.radians(spread) for t in turns])
-            fine = _differences(_turned(shape, tried), seen, view)
-            best = min(best, fine.min())
-            turns = [tried[fine.argmin()]]
-    return float(np.sqrt(best))
+        for start in (k * step for k in (first, second) if differences[k] <= limit):
+            for spread in (np.arange(-6, 7, 2), np.arange(-1, 2)):
+                tried = start + np.radians(spread)
+                off = _all(shape, tried)
+                start = float(tried[off.argmin()])
+            found.append((float(np.sqrt(off.min())), pose, start))
+    return found
+
+
+def place_under(shape, turn, outline, view):
+    """Where on the belt (x, y) a shape with this turn must lie to appear where the outline is."""
+    outline = np.asarray(outline, float)
+    middle = (outline.max(axis=0) + outline.min(axis=0)) / 2
+    turned, height = _turned(shape, np.array([turn]))[0], shape[:, 2].max() * 0.6
+    aim = middle.copy()
+    for _ in range(4):
+        place = view.on_belt(aim, height)
+        seen = view.project(turned + [*place, 0])
+        aim += middle - (seen.max(axis=0) + seen.min(axis=0)) / 2
+    return view.on_belt(aim, height)
 
 
 def log_odds(mismatches):
@@ -229,7 +283,7 @@ def fit_camera(bricks, shapes, belt_box, frame_shape, steps=60):
     longest = max(np.ptp(s[:, :2] @ [np.cos(a), np.sin(a)]) for s in shapes[:2] for a in np.linspace(0, np.pi, 60))
     pixels = np.median([np.median([np.ptp(o @ _toward, axis=0).max() for o in outlines]) for outlines in bricks])
     scale = longest / pixels * frame_shape[1]
-    guesses = [(cost(g), g) for g in ((scale * k, e, f) for k in (0.95, 1.1) for e in (88, 60) for f in (45, 65))]
+    guesses = [(cost(g), g) for g in ((scale * k, e, f) for k in (0.95, 1.1) for e in (88, 60, 40) for f in (45, 65))]
     _, best = min(guesses)
     # Nelder-Mead: shrink a small cloud of guesses towards the best
     cloud = [np.array(best, float) + d for d in ([0, 0, 0], [0.04 * best[0], 0, 0], [0, -4, 0], [0, 0, 7])]
@@ -274,27 +328,44 @@ class CameraCalibration:
         self.shapes = shapes
         self.bricks = []
         self.pose = None  # CameraPose once finished successfully
+        self.side = None  # SideCamera, if there is a second one to work out too
+        self.side_bricks, self.pairs = [], []
+        self.side_pose = self.link = None
         self.finished = False
         self.message = f"Run {self.BRICKS} bricks of {part} past the camera, one at a time"
 
-    def add(self, outlines, belt_box, frame_shape):
+    def add(self, outlines, belt_box, frame_shape, side_outlines=(), pairs=()):
         """
+        Args:
+            side_outlines: What the second camera saw of it
+            pairs: Places where both saw it at the same moment, in pixels
+
         Returns:
             True when there are enough bricks and `solve` can be called
         """
         if self.finished or len(self.bricks) >= self.BRICKS:
             return False
-        middles = [(o.max(axis=0) + o.min(axis=0)) / 2 for o in outlines]
-        if len(outlines) < 4 or np.linalg.norm(middles[-1] - middles[0]) < 0.25 * frame_shape[1]:
+        if len(outlines) < 4 or self._way(outlines) < 0.25 * frame_shape[1]:
             self.message = "That brick was not fully visible for long enough. Keep it away from the edge of the belt"
             return False
+        if self.side and (len(side_outlines) < 4 or self._way(side_outlines) < 0.2 * self.side.shape[1]):
+            self.message = ("The second camera did not see that brick for long enough. Both must see the same stretch "
+                            "of belt, and nothing else may move in its picture")
+            return False
         self.bricks.append(outlines)
+        self.side_bricks.append(list(side_outlines))
+        self.pairs += pairs
         self.belt_box, self.frame_shape = belt_box, frame_shape
         self.message = f"{len(self.bricks)} of {self.BRICKS} bricks seen"
         return len(self.bricks) == self.BRICKS
 
+    @staticmethod
+    def _way(outlines):
+        first, last = ((o.max(axis=0) + o.min(axis=0)) / 2 for o in (outlines[0], outlines[-1]))
+        return np.linalg.norm(last - first)
+
     def solve(self):
-        """Takes some 15 seconds."""
+        """Takes some 15 seconds for each camera."""
         self.message = "Working out where the camera is"
         pose, off = fit_camera(self.bricks, self.shapes, self.belt_box, self.frame_shape)
         if off <= self.MAX_MISMATCH:
@@ -304,4 +375,23 @@ class CameraCalibration:
         else:
             self.message = (f"The outlines do not fit {self.part} ({off:.1f} mm off). Check the part number, and that "
                             "the bricks do not turn while they travel")
+        if self.pose and self.side:
+            self.message += ". " + self._solve_side()
         self.finished = True
+
+    def _solve_side(self):
+        """The same for the second camera, and how its directions and places differ. Returns a message."""
+        from side_camera import FITS, HEIGHT, Link
+
+        self.message = "Working out where the second camera is"
+        shape = self.side.shape
+        pose, off = fit_camera(self.side_bricks, self.shapes, self.side.detector.belt_box(shape[1], shape[0]), shape)
+        if off > self.MAX_MISMATCH:
+            return f"The second camera's outlines do not fit ({off:.1f} mm off), so it is not used"
+        main, side = self.pose.at(self.frame_shape), pose.at(shape)
+        link, error = Link.fit([main.on_belt(a, HEIGHT) for a, _ in self.pairs],
+                               [side.on_belt(b, HEIGHT) for _, b in self.pairs])
+        if error > FITS:
+            return f"The two cameras do not agree on where the bricks were ({error:.0f} mm off), so the second is not used"
+        self.side_pose, self.link = pose, link
+        return f"The second camera sees {pose.frame_width_mm:.0f} mm of belt from {pose.elevation:.0f} degrees"

@@ -268,6 +268,36 @@ curl -X POST "http://localhost:8000/inference/detector/params?belt_region=0,0.06
 - At the edge of the belt, the side that is cut off only says that the brick reaches at least that far.
 - Needs a reference database made since this exists: train again, or run `build_reference_db.py`. Not used for bricks that touch each other.
 
+#### Second Camera (Optional)
+
+`side_camera.py`: a camera beside the belt, 35 to 50 degrees above it, that sees the same stretch as the main one. It shows how tall bricks are. The main camera still finds and counts them; the second adds its pictures and outlines to each brick. If it fails, the main camera goes on alone.
+
+1. On Windows, start a second webcam server: `python webcam_server.py --camera 1 --port 5001`. Settings > Detector > Second Camera, or `curl -X POST "http://localhost:8000/side_camera?camera_type=http&url=http://host.docker.internal:5001"`. Also possible: `camera_type=usb&source=1`, or `camera_type=video_file&video_file=...`, which is played in step with the main video.
+2. Calibrate the background: does both cameras.
+3. Calibrate With Three Bricks: does both, and works out how their places on the belt correspond. The camera may stand on either side of the belt. The setting is `side_pose`.
+
+- Bricks must run from side to side in its picture. Nothing else may move there.
+- Mount it above 35 degrees: the model is trained on views from 45 to 90 degrees.
+- **Only tested in simulation**, with 111 bricks of 24 parts, drawn by the same ray tracer that made the training images: 95% right with one camera, 99% with a second one at 45 degrees. By looks alone 82% and 97%. Expect less from real cameras; there are no real videos with two cameras to test on.
+- Not used for bricks that touch each other, nor in manual mode.
+
+#### Finding Unknown Parts
+
+`part_finder.py`: a brick that the sorter is not sure about is looked up in a catalogue of 2990 ordinary parts from the LDraw library. Everything happens on this computer; nothing is sent anywhere.
+
+1. The outline along the belt is compared with every part. The 60 that fit best remain.
+2. Each is drawn exactly as the brick lies under the camera (own ray tracer, not LDView).
+3. The edges in the drawings are compared with those in the pictures.
+
+The best five are offered with the brick on the Inventory page ("Check unsure"), with their drawings. Click the right one. The brick keeps its first name until then.
+
+- Needs the camera calibrated with three bricks, and a PC: the package `embreex` does not exist for the Raspberry Pi.
+- It runs in a process of its own at low priority, some 10 to 15 seconds per brick. The catalogue (`output/catalogue.npz`) is made at the first unknown brick, in 2 to 5 minutes. Delete the file to make it again after an update of the library.
+- Left out: prints, stickers, Duplo, minifigures, animals, electric parts and parts over 14 cm. Moulds that hardly differ, such as 60475a and 60475b, are named once.
+- Tested on 113 bricks in 23 real belt videos of special parts, 22 of which the model was never taught (named by eye; the authors do not say what they are). For the 97 fully visible ones, the right part was first for 51% and among the five for 74%. For the 16 at the edge of the belt only 19%. The weight of the outlines was chosen on the same bricks.
+- **To be looked up, a brick must be unsure.** Special bricks often got a confident wrong name: 46 in 100. Now the confidence is at most 0.5 if the named part's outline is more than 0.8 mm off. That leaves 28 in 100, and makes 7 in 100 rightly named ordinary bricks unsure.
+- Choosing a part only corrects the record. To have it recognised from then on, add its number to the parts in Settings and train again.
+
 #### Accuracy
 
 Measured by playing 19 real belt videos through the engine: 374 single bricks of 18 parts, of which these are the 181 that no training has seen. "Sure" means a confidence above 0.8. The camera was worked out from three 2x4 bricks, as a user would.
@@ -287,6 +317,7 @@ Measured by playing 19 real belt videos through the engine: 374 single bricks of
 - Bricks hanging over the edge of the belt: 83% right, 96% of 23 with the shortened hardcore training.
 - Still hard: a 1x2 tile taken for the 1x2 cheese slope.
 - Six parts were in no video: 2357, 3020, 3021, 3022, 3034 and 3832.
+- Measured before parts that do not fit their outline were marked unsure, which lowers "Sure" by some 7 points.
 - Not counted here: neighbours that come close can be recorded as one.
 
 #### Camera Angle and Brick Size
@@ -356,6 +387,8 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`belt_marks.py`** - Seams and flaps of the belt, learned from the empty belt, which are not counted as bricks
 - **`brick_size.py`** - Measures a brick and compares it with the sizes each part can have
 - **`brick_geometry.py`** - Compares a brick's outline along the belt with the exact shape of each part, and works out where the camera is
+- **`side_camera.py`** - The second camera: which brick it sees where, and what that adds
+- **`part_finder.py`** - Looks up unknown bricks in a catalogue of LDraw shapes by drawing the candidates
 - **`brick_color.py`** - Names a brick's colour whatever the light, and understands colour words
 - **`brick_splitter.py`** - Tells bricks that touch each other apart
 - **`background_diff_detector.py`** - Background subtraction detector for object detection with calibration persistence
@@ -386,6 +419,8 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`vision/output/reference_db.npz`** - Reference embedding database for nearest-neighbor classification
 - **`vision/output/inventory.db`** - The inventory
 - **`vision/output/belt_marks.npz`** - Seams and flaps of the belt
+- **`vision/output/catalogue.npz`** - Shapes of 2990 parts, for finding unknown ones
+- **`vision/output/calibration_bg_side.npy`** - Saved background of the second camera
 - **`vision/output/calibration_bg.npy`** - Saved calibration background (auto-loaded on startup)
 - **`vision/output/settings.json`** - Persistent settings (dataset, epochs, batch_size, camera_type, video_file)
 - **`vision/output/video_uploads/`** - Uploaded video files for video file mode

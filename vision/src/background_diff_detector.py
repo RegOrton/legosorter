@@ -27,6 +27,7 @@ class BackgroundDiffDetector:
         edge_margin: int = 20,
         min_aspect_ratio: float = 0.08,
         max_aspect_ratio: float = 12.0,
+        calibration_file: str = "calibration_bg.npy",
         belt_region: Sequence[float] = (0.0, 0.0, 1.0, 1.0),
         min_side_percent: float = 0.035,
     ):
@@ -56,9 +57,9 @@ class BackgroundDiffDetector:
         self.belt_region = tuple(belt_region)
         self.min_side_percent = min_side_percent
 
+        self.calibration_file = calibration_file
         self.bg_frame = None  # Reference background frame
-        self._background = None  # The same, smoothed
-        self._belt_edges = None  # How sharp the edges are that belong to the belt
+        self._prepared = None  # (bg_frame it was made from, the same smoothed, how sharp the belt's own edges are)
         self.is_calibrated = False
 
         # Morphological kernel for noise reduction
@@ -83,8 +84,6 @@ class BackgroundDiffDetector:
 
         # Store a copy of the frame as reference
         self.bg_frame = frame.copy().astype(np.float32)
-        self._background = None
-        self._belt_edges = None
         self.is_calibrated = True
         logger.info(f"Background calibrated: {frame.shape}")
 
@@ -107,9 +106,7 @@ class BackgroundDiffDetector:
         Clear differences from the background start an object. Fainter ones next to them
         complete it, so a white brick on a white belt is not left as separate studs.
         """
-        if self._background is None:
-            self._background = cv2.GaussianBlur(np.clip(self.bg_frame, 0, 255).astype(np.uint8), (3, 3), 0)
-        background = self._background
+        background, belt_edges = self._prepare()
         current = cv2.GaussianBlur(frame, (3, 3), 0)
         h, w = frame.shape[:2]
         left, top, right, bottom = self.belt_box(w, h)
@@ -138,7 +135,7 @@ class BackgroundDiffDetector:
         join = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
         solid = cv2.max(clear, faint)
         # A white brick on a white belt shows little more than its edges: what they enclose belongs to it
-        joined = cv2.morphologyEx(cv2.max(solid, self._new_edges(gray, (left, top, right, bottom))), cv2.MORPH_CLOSE, join)
+        joined = cv2.morphologyEx(cv2.max(solid, self._new_edges(gray, belt_edges, (left, top, right, bottom))), cv2.MORPH_CLOSE, join)
         outlines = cv2.findContours(joined, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
         cv2.drawContours(joined, outlines, -1, 255, cv2.FILLED)
         side = max(int(round(h * self.min_side_percent)) | 1, 5)
@@ -152,13 +149,24 @@ class BackgroundDiffDetector:
         keep[0] = 0
         return keep[labels]
 
-    def _new_edges(self, gray: np.ndarray, belt_box: Tuple[int, int, int, int]) -> np.ndarray:
+    def _prepare(self) -> Tuple[np.ndarray, np.ndarray]:
+        """
+        The smoothed background and the sharpness of its edges.
+
+        Calibration may replace the background at any moment from another thread, so both always come from one.
+        """
+        prepared, frame = self._prepared, self.bg_frame
+        if prepared is None or prepared[0] is not frame:
+            smooth = cv2.GaussianBlur(np.clip(frame, 0, 255).astype(np.uint8), (3, 3), 0)
+            edges = cv2.morphologyEx(cv2.cvtColor(smooth, cv2.COLOR_BGR2GRAY), cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
+            edges = cv2.dilate(edges, np.ones((7, 7), np.uint8))  # the camera may shake a little
+            prepared = self._prepared = (frame, smooth, edges)
+        return prepared[1:]
+
+    def _new_edges(self, gray: np.ndarray, belt_edges: np.ndarray, belt_box: Tuple[int, int, int, int]) -> np.ndarray:
         """Sharp edges that the empty belt does not have there. A shadow has none."""
         small = np.ones((3, 3), np.uint8)
-        if self._belt_edges is None:
-            edges = cv2.morphologyEx(cv2.cvtColor(self._background, cv2.COLOR_BGR2GRAY), cv2.MORPH_GRADIENT, small)
-            self._belt_edges = cv2.dilate(edges, np.ones((7, 7), np.uint8))  # the camera may shake a little
-        edges = cv2.subtract(cv2.morphologyEx(gray, cv2.MORPH_GRADIENT, small), self._belt_edges)
+        edges = cv2.subtract(cv2.morphologyEx(gray, cv2.MORPH_GRADIENT, small), belt_edges)
         left, top, right, bottom = belt_box
         belt = edges[top:bottom, left:right]
         noise = float(np.percentile(belt[::4, ::4], 90))
@@ -396,7 +404,7 @@ class BackgroundDiffDetector:
             # Determine save path
             base_path = Path("/app/output") if Path("/app/output").exists() else Path(__file__).parent.parent / "output"
             base_path.mkdir(parents=True, exist_ok=True)
-            calib_path = base_path / "calibration_bg.npy"
+            calib_path = base_path / self.calibration_file
 
             # Save as numpy array to preserve float32 precision
             np.save(str(calib_path), self.bg_frame)
@@ -411,7 +419,7 @@ class BackgroundDiffDetector:
         try:
             # Determine load path
             base_path = Path("/app/output") if Path("/app/output").exists() else Path(__file__).parent.parent / "output"
-            calib_path = base_path / "calibration_bg.npy"
+            calib_path = base_path / self.calibration_file
 
             if not calib_path.exists():
                 logger.info("No saved calibration found")
@@ -419,7 +427,6 @@ class BackgroundDiffDetector:
 
             # Load numpy array
             self.bg_frame = np.load(str(calib_path))
-            self._background = self._belt_edges = None
             self.is_calibrated = True
             logger.info(f"Loaded calibration from {calib_path}, shape: {self.bg_frame.shape}")
             return True

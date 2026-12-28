@@ -6,11 +6,11 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from brick_color import NAMES, colors_called
-from inventory import Sorter, get_inventory
+from inventory import Sorter, get_finder, get_inventory
 from training_data import PART_ID
 
 router = APIRouter()
-get_camera = None  # set by main_api, which owns the camera
+get_camera = open_side_camera = None  # set by main_api, which owns the cameras
 
 
 class Items(BaseModel):
@@ -48,10 +48,12 @@ def start_sorting():
         camera = get_camera()
         if camera is None:
             raise HTTPException(status_code=400, detail="Camera not available")
+        open_side_camera()
         engine.start(camera)
     if engine.sorter is None:
         engine.part_weights = get_inventory().part_weights()
-        engine.start_sorting(Sorter(get_inventory(), get_settings_manager().get("min_confidence", 0.8)))
+        engine.start_sorting(Sorter(get_inventory(), get_settings_manager().get("min_confidence", 0.8),
+                                    get_finder()))
     return sorting_status()
 
 
@@ -75,6 +77,7 @@ def sorting_status():
         "current_box": inventory.current_box(),
         "checked": inventory.checked_count(),
         "recent": inventory.items(limit=8),
+        "finder": {"waiting": get_finder().waiting, "asked": get_finder().asked, "message": get_finder().message},
         "error": _engine().state.error
     }
 

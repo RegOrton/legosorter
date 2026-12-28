@@ -13,7 +13,8 @@ CAMERA_HTTP = "http"
 CAMERA_VIDEO_FILE = "video_file"
 
 class Camera:
-    def __init__(self, source=0, width=1280, height=720, camera_type=None, video_file=None, playback_speed=1.0):
+    def __init__(self, source=0, width=1280, height=720, camera_type=None, video_file=None, playback_speed=1.0,
+                 server_url=None):
         """
         Initialize the Camera.
         :param source: Camera index (int) or video file path (str).
@@ -22,7 +23,9 @@ class Camera:
         :param camera_type: Camera type: "usb", "csi", "http", or "video_file". If None, auto-detect from environment.
         :param video_file: Path to video file (required if camera_type is "video_file")
         :param playback_speed: Playback speed multiplier (1.0 = normal speed, 2.0 = 2x, 0.5 = half speed)
+        :param server_url: Address of the webcam server (only for "http"). Default: see webcam_client.py
         """
+        self.server_url = server_url
         self.source = source
         self.width = width
         self.height = height
@@ -100,7 +103,7 @@ class Camera:
 
         elif self.camera_type == CAMERA_HTTP:
             self.logger.info("Using HTTP webcam client")
-            self.cap = create_webcam_capture(use_http=True)
+            self.cap = create_webcam_capture(use_http=True, server_url=self.server_url)
         elif self.camera_type == CAMERA_CSI:
             self.logger.info("Using CSI camera (Raspberry Pi camera module)")
             # For Raspberry Pi camera module, use libcamera-vid backend or gstreamer

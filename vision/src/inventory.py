@@ -9,6 +9,7 @@ its part or colour keeps what it was first recorded as in `seen_as` and `seen_co
 """
 
 import itertools
+import json
 import logging
 import math
 import re
@@ -47,7 +48,8 @@ CREATE TABLE IF NOT EXISTS items (
     color TEXT,
     seen_color TEXT,
     alternatives TEXT,
-    checked INTEGER NOT NULL DEFAULT 0
+    checked INTEGER NOT NULL DEFAULT 0,
+    suggestions TEXT
 );
 CREATE INDEX IF NOT EXISTS items_present_by_part ON items (part_id) WHERE removed_at IS NULL;
 CREATE INDEX IF NOT EXISTS items_present_by_box ON items (box_id) WHERE removed_at IS NULL;
@@ -102,7 +104,7 @@ class Inventory:
         with self._change() as db:  # records made by earlier versions
             columns = {row["name"] for row in db.execute("PRAGMA table_info(items)")}
             for column, kind in (("color", "TEXT"), ("seen_color", "TEXT"), ("alternatives", "TEXT"),
-                                 ("checked", "INTEGER NOT NULL DEFAULT 0")):
+                                 ("checked", "INTEGER NOT NULL DEFAULT 0"), ("suggestions", "TEXT")):
                 if column not in columns:
                     db.execute(f"ALTER TABLE items ADD COLUMN {column} {kind}")
 
@@ -231,12 +233,13 @@ class Inventory:
         if unsure:
             where += " AND items.unsure"
         rows = self._rows(f"""SELECT items.id, items.box_id AS box, items.part_id AS part, parts.name, items.color, items.seen_as,
-                                     items.alternatives,
+                                     items.alternatives, items.suggestions,
                                      items.confidence, items.unsure, items.added_at, items.image IS NOT NULL AS has_image
                               FROM items JOIN parts ON parts.id = items.part_id
                               WHERE items.removed_at IS NULL {where} ORDER BY items.id DESC LIMIT ?""", *args, limit)
         for row in rows:
             row["alternatives"] = (row["alternatives"] or "").split()
+            row["suggestions"] = json.loads(row["suggestions"]) if row["suggestions"] else None
         return rows
 
     def image(self, item):
@@ -326,6 +329,11 @@ class Inventory:
             return db.execute("UPDATE items SET part_id = ?, color = IFNULL(?, color), unsure = 0, checked = 1 WHERE id = ?",
                               (part, color, item)).rowcount > 0
 
+    def suggest(self, item, suggestions):
+        """Keep what the part finder says about a brick, best first. See part_finder.find."""
+        with self._change() as db:
+            db.execute("UPDATE items SET suggestions = ? WHERE id = ?", (json.dumps(suggestions), item))
+
     def part_weights(self):
         """
         What the bricks checked by a person say about which parts to expect, as {part: weight}.
@@ -358,14 +366,25 @@ class Inventory:
 class Sorter:
     """Puts the engine's results into the inventory while sorting is on."""
 
-    def __init__(self, inventory, min_confidence):
+    def __init__(self, inventory, min_confidence, finder=None):
+        """
+        Args:
+            finder: part_finder.Finder for the bricks that are not recognised, or None
+        """
         self.inventory = inventory
+        self.finder = finder
         self.min_confidence = min_confidence
         self.added = 0
         self.box_changes = []  # [{'full', 'next'}]
 
-    def add(self, prediction, jpeg):
-        """Record one classified brick. `prediction` is None if classifying it failed."""
+    def add(self, prediction, jpeg, evidence=None):
+        """
+        Record one classified brick.
+
+        Args:
+            prediction: None if classifying it failed
+            evidence: What the part finder needs to look it up, or None
+        """
         part = prediction["class_name"] if prediction else UNKNOWN
         confidence = prediction["confidence"] if prediction else 0.0
         color = prediction.get("color") if prediction else None
@@ -374,6 +393,8 @@ class Sorter:
             prediction and prediction.get("touching", 1) > 1)  # were they really two?
         result = self.inventory.add(part, confidence, unsure, jpeg, color,
                                     prediction.get("alternatives", ()) if prediction else ())
+        if self.finder and evidence and (part == UNKNOWN or confidence < self.min_confidence):
+            self.finder.add(result["item"], evidence)
         self.added += 1
         if result["box_full"]:
             self.box_changes.append({"full": result["box"], "next": result["next_box"]})
@@ -412,3 +433,18 @@ def get_inventory():
             _inventory = Inventory(base_dir("output") / "inventory.db",
                                    get_settings_manager().get("box_capacity", BOX_CAPACITY), ldraw_name)
         return _inventory
+
+
+_finder = None
+
+
+def get_finder():
+    """The app's part finder. What it finds goes into the inventory."""
+    global _finder
+    inventory = get_inventory()
+    with _inventory_lock:
+        if _finder is None:
+            from part_finder import Finder
+
+            _finder = Finder(inventory.suggest)
+        return _finder

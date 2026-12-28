@@ -31,6 +31,8 @@ DEFAULT_SETTINGS = {
     "camera_field_of_view": 60,  # degrees the picture covers from left to right
     "camera_pose": None,  # [belt width in mm, elevation, field of view], worked out from known bricks; None ignores outlines
     "white_brick": None,  # light on a white brick compared with the belt (RGB); None takes the belt for white
+    "side_camera": None,  # second camera: {"type", "source", "url", "video_file"}, see side_camera.py
+    "side_pose": None,  # [belt width in mm, elevation, field of view, turn in degrees, x, y], worked out from known bricks
     "video_file": None,
     "video_playback_speed": 1.0,
     # Detector parameters

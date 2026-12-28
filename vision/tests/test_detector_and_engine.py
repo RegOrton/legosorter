@@ -313,3 +313,27 @@ def test_the_engine_measures_delays(sandbox, monkeypatch):
         now[0] += gap
         steps.append(e._steps_since_last_frame())
     assert steps[:10] == pytest.approx([1] * 10) and steps[10:] == pytest.approx([10, 1])
+
+
+def test_calibrating_while_the_camera_runs(sandbox):
+    """The page calibrates from another thread than the one that looks for bricks."""
+    import threading
+
+    detector = sandbox.load("background_diff_detector").BackgroundDiffDetector()
+    detector.calibrate(blank(200), save_to_disk=False)
+    stop, errors = threading.Event(), []
+
+    def look():
+        while not stop.is_set():
+            try:
+                detector.detect(with_boxes((200, 200), gray=200, color=(40, 40, 200)))
+            except Exception as e:
+                errors.append(e)
+
+    thread = threading.Thread(target=look)
+    thread.start()
+    for i in range(300):
+        detector.calibrate(blank(200 + i % 2), save_to_disk=False)
+    stop.set()
+    thread.join()
+    assert errors == []

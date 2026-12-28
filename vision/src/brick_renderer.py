@@ -28,6 +28,15 @@ def _unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 
 
+def _window_rays(view, window, size):
+    """Directions from a camera (`CameraPose.at`) through size x size points of a square (left, top, side) of its picture."""
+    left, top, side = window
+    grid = (np.arange(size) + 0.5) / size * side
+    x, y = np.meshgrid(left + grid, top + grid)
+    return _unit(view.ahead + (x.reshape(-1, 1) - view.width / 2) / view.focal * view.right +
+                 (y.reshape(-1, 1) - view.height / 2) / view.focal * view.down).astype(np.float32)
+
+
 class Part:
     """A part's shape, ready for drawing. All lengths in mm."""
 
@@ -38,38 +47,31 @@ class Part:
         # Rare poses are drawn more often than they happen, or the model hardly sees them
         self.share = share ** 0.6 / (share ** 0.6).sum()
 
-    def draw(self, rng, size=SIZE):
+    def draw(self, rng, size=SIZE, pose=None, turn=None, elevation=None, distance=None):
         """
         One random view.
+
+        Args:
+            pose: Which of the ways it can lie. This and the following are random if not given
+            turn: Angle in radians by which it is turned on the belt
+            elevation: Camera angle above the belt in degrees
+            distance: From the camera in mm
 
         Returns:
             uint8 array (size, size, 4): mask of the brick, sky light, lamp light, gloss.
             Outside the mask, the light is that on the belt around it
         """
-        try:
-            from embreex import rtcore_scene
-            from embreex.mesh_construction import TriangleMesh
-        except ImportError:
-            raise RuntimeError("Drawing training images needs the package embreex, which exists for PCs but not for "
-                               "the Raspberry Pi. Train on a PC and copy output/models and output/reference_db.npz")
-
-        up = -self.downs[rng.choice(len(self.downs), p=self.share)]
+        up = -self.downs[rng.choice(len(self.downs), p=self.share) if pose is None else pose]
         a, b = _around(up)
-        turn = rng.uniform(0, 2 * np.pi)
+        turn = rng.uniform(0, 2 * np.pi) if turn is None else turn
         a, b = np.cos(turn) * a + np.sin(turn) * b, np.cos(turn) * b - np.sin(turn) * a
         shape = self.triangles @ np.stack([a, b, up], axis=1)
         low, high = shape.reshape(-1, 3).min(axis=0), shape.reshape(-1, 3).max(axis=0)
         shape = shape - [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2]]
         extent = np.linalg.norm((high - low)[:2])
-        far = 400.0
-        belt = np.array([[[-far, -far, 0], [far, -far, 0], [far, far, 0]], [[-far, -far, 0], [far, far, 0], [-far, far, 0]]])
-        mesh = np.concatenate([belt, shape]).astype(np.float32)
-        scene = rtcore_scene.EmbreeScene()
-        TriangleMesh(scene, mesh)
-        normals = _unit(np.cross(mesh[:, 1] - mesh[:, 0], mesh[:, 2] - mesh[:, 0]))
-
         # The camera, looking at the brick from 45 degrees to straight above
-        elevation, distance = np.radians(rng.uniform(45, 90)), rng.uniform(90, 300) + extent
+        elevation = np.radians(rng.uniform(45, 90) if elevation is None else elevation)
+        distance = rng.uniform(90, 300) + extent if distance is None else distance
         middle = np.array([0, 0, (high - low)[2] / 2])
         eye = middle + distance * np.array([0, -np.cos(elevation), np.sin(elevation)])
         ahead = _unit(middle - eye)
@@ -82,6 +84,72 @@ class Part:
         grid = (np.arange(size) + 0.5) / size * 2 - 1
         x, y = np.meshgrid((u.min() + u.max()) / 2 + grid * half, (v.min() + v.max()) / 2 - grid * half)
         rays = _unit(ahead + x.reshape(-1, 1) * right + y.reshape(-1, 1) * above).astype(np.float32)
+        return self._shade(shape, eye, rays, rng, size)
+
+    def _lying(self, axes, offset, turn, place):
+        cos, sin = np.cos(turn), np.sin(turn)
+        return (self.triangles @ axes - offset) @ np.array([[cos, sin, 0], [-sin, cos, 0], [0, 0, 1]]) + [*place, 0]
+
+    def edges(self, axes, offset, turn, place, view, window, size):
+        """
+        Only the edges that a camera sees, without light and shadow. Takes a few milliseconds.
+
+        Args: See `look`
+
+        Returns:
+            Tuple of (how sharp the edge is at each pixel, 0 to 1; mask of the brick)
+        """
+        from embreex import rtcore_scene
+        from embreex.mesh_construction import TriangleMesh
+
+        shape = self._lying(axes, offset, turn, place).astype(np.float32)
+        scene = rtcore_scene.EmbreeScene()
+        TriangleMesh(scene, shape)
+        rays = _window_rays(view, window, size)
+        hit = scene.run(np.tile(view.eye.astype(np.float32), (len(rays), 1)), rays, output=1)
+        on = hit["primID"] >= 0
+        facing = _unit(np.cross(shape[:, 1] - shape[:, 0], shape[:, 2] - shape[:, 0]))[np.where(on, hit["primID"], 0)]
+        facing = np.where((facing * rays).sum(axis=1, keepdims=True) > 0, -facing, facing) * on[:, None]
+        far = np.where(on, hit["tfar"], 0).reshape(size, size).astype(np.float32)
+        small = np.ones((2, 2), np.uint8)
+        bend = sum(cv2.morphologyEx(facing[:, k].reshape(size, size).astype(np.float32), cv2.MORPH_GRADIENT, small)
+                   for k in range(3)) / 2
+        step = cv2.morphologyEx(far, cv2.MORPH_GRADIENT, small)
+        return np.clip(np.maximum(bend, step / 1.5), 0, 1), on.reshape(size, size)
+
+    def look(self, axes, offset, turn, place, view, window, rng, size=SIZE):
+        """
+        The part as a certain camera sees it lying in a certain way.
+
+        Args:
+            axes, offset: How it lies, from `brick_geometry.resting_places`
+            turn, place: From `brick_geometry.fit` and `place_under`
+            view: The camera, result of `CameraPose.at`
+            window: Which square of the camera's picture to draw, in pixels: (left, top, side)
+
+        Returns:
+            Like `draw`
+        """
+        shape = self._lying(axes, offset, turn, place)
+        return self._shade(shape, view.eye, _window_rays(view, window, size), rng, size)
+
+    @staticmethod
+    def _shade(shape, eye, rays, rng, size):
+        """The four layers that `draw` describes, for triangles in place on the belt."""
+        try:
+            from embreex import rtcore_scene
+            from embreex.mesh_construction import TriangleMesh
+        except ImportError:
+            raise RuntimeError("Drawing training images needs the package embreex, which exists for PCs but not for "
+                               "the Raspberry Pi. Train on a PC and copy output/models and output/reference_db.npz")
+
+        far = 400.0
+        belt = np.array([[[-far, -far, 0], [far, -far, 0], [far, far, 0]], [[-far, -far, 0], [far, far, 0], [-far, far, 0]]])
+        mesh = np.concatenate([belt, shape]).astype(np.float32)
+        scene = rtcore_scene.EmbreeScene()
+        TriangleMesh(scene, mesh)
+        normals = _unit(np.cross(mesh[:, 1] - mesh[:, 0], mesh[:, 2] - mesh[:, 0]))
+
         hit = scene.run(np.tile(eye.astype(np.float32), (len(rays), 1)), rays, output=1)
         seen = hit["primID"] >= 0
         first = np.where(seen, hit["primID"], 0)

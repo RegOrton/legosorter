@@ -29,6 +29,13 @@ export default function SettingsPage() {
     const [centerTolerance, setCenterTolerance] = useState(0.15);
     const [edgeMargin, setEdgeMargin] = useState(20);
 
+    const [side, setSide] = useState<{
+        camera: { type: string, source: number, url: string | null, video_file: string | null } | null,
+        running: boolean, background: boolean, ready: boolean, elevation: number | null, error: string | null
+    } | null>(null);
+    const [sideType, setSideType] = useState("http");
+    const [sideWhere, setSideWhere] = useState("http://host.docker.internal:5001");
+    const [sidePicture, setSidePicture] = useState(0);
     const [beltMarks, setBeltMarks] = useState({ count: 0, learning: false });
     const [shapePart, setShapePart] = useState("3001");
     const [camera, setCamera] = useState<{
@@ -76,6 +83,7 @@ export default function SettingsPage() {
             if (data.color) setColor(data.color);
             if (data.camera) setCamera(data.camera);
             if (data.belt_marks) setBeltMarks(data.belt_marks);
+            if (data.side_camera) setSide(data.side_camera);
             if (data.camera_elevation) setCameraAngle(String(data.camera_elevation));
             if (data.detector_info?.params) {
                 const params = data.detector_info.params;
@@ -215,6 +223,35 @@ export default function SettingsPage() {
         }, 1000);
         return () => clearInterval(timer);
     }, [camera?.calibrating]);
+
+    const useSideCamera = async (method: 'POST' | 'DELETE') => {
+        setSaveMessage(null);
+        const where = { http: 'url', usb: 'source', video_file: 'video_file' }[sideType];
+        const query = method === 'POST' ? `?camera_type=${sideType}&${where}=${encodeURIComponent(sideWhere)}` : '';
+        try {
+            const res = await fetch(`${API_URL}/side_camera${query}`, { method, signal: AbortSignal.timeout(20000) });
+            const data = await res.json();
+            if (res.ok) setSide(data);
+            else setSaveMessage(typeof data.detail === 'string' ? data.detail : "That is not a camera number");
+        } catch (e) {
+            setSaveMessage("Vision API is offline");
+        }
+    };
+
+    // A new picture from the second camera every second, and what it still needs
+    useEffect(() => {
+        if (!side?.running) return;
+        const timer = setInterval(async () => {
+            setSidePicture((n) => n + 1);
+            try {
+                const res = await fetch(`${API_URL}/side_camera`, { signal: AbortSignal.timeout(3000) });
+                if (res.ok) setSide(await res.json());
+            } catch (e) {
+                // Try again at the next tick
+            }
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [side?.running]);
 
     const learnBelt = async (method: 'POST' | 'DELETE', path = '') => {
         setSaveMessage(null);
@@ -744,6 +781,71 @@ export default function SettingsPage() {
                                 >
                                     📷 Calibrate Background
                                 </button>
+                            </div>
+
+                            <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-6">
+                                <h3 className="text-sm font-medium text-zinc-400 mb-3">SECOND CAMERA (OPTIONAL)</h3>
+                                <p className="text-sm text-zinc-400 mb-4">
+                                    Shows how tall bricks are, which tells apart parts that look the same from above. Mount it beside
+                                    the belt, 35 to 50° above it, so that bricks run from side to side in its picture and it sees the
+                                    same stretch as the main camera. Then calibrate the background, and both cameras with three bricks.
+                                </p>
+                                <p className="text-sm text-zinc-300 mb-4">
+                                    {!side?.running
+                                        ? 'Off'
+                                        : side.ready
+                                            ? `On: sees the bricks from ${side.elevation?.toFixed(0)}°`
+                                            : side.background
+                                                ? 'Next: click Calibrate With Three Bricks below'
+                                                : 'Next: take all bricks off and click Calibrate Background above'}
+                                    {side?.error && <span className="block text-amber-300 mt-1">{side.error}</span>}
+                                </p>
+                                {side?.running && (
+                                    <img
+                                        src={`${API_URL}/side_camera/frame?n=${sidePicture}`}
+                                        alt="What the second camera sees"
+                                        className="w-80 max-w-full rounded border border-zinc-800 mb-4"
+                                    />
+                                )}
+                                <div className="flex flex-wrap gap-3 items-end">
+                                    {!side?.running && (
+                                        <>
+                                            <div>
+                                                <label htmlFor="side-type" className="text-xs text-zinc-400 block mb-1">Kind</label>
+                                                <select
+                                                    id="side-type"
+                                                    value={sideType}
+                                                    onChange={(e) => {
+                                                        setSideType(e.target.value);
+                                                        setSideWhere({ http: "http://host.docker.internal:5001", usb: "1", video_file: videos[0]?.filename ?? "" }[e.target.value] ?? "");
+                                                    }}
+                                                    className="bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-sm text-zinc-200"
+                                                >
+                                                    <option value="http">Second webcam server (Windows)</option>
+                                                    <option value="usb">USB camera</option>
+                                                    <option value="video_file">Uploaded video</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label htmlFor="side-where" className="text-xs text-zinc-400 block mb-1">
+                                                    {{ http: 'Address', usb: 'Camera number (the main one is 0)', video_file: 'File name' }[sideType]}
+                                                </label>
+                                                <input
+                                                    id="side-where"
+                                                    value={sideWhere}
+                                                    onChange={(e) => setSideWhere(e.target.value.trim())}
+                                                    className="w-72 bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-sm text-zinc-200 font-mono"
+                                                />
+                                            </div>
+                                        </>
+                                    )}
+                                    <button
+                                        onClick={() => useSideCamera(side?.running ? 'DELETE' : 'POST')}
+                                        className={`${side?.running ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200' : 'bg-blue-600 hover:bg-blue-500 text-white'} px-4 py-2 rounded-lg text-sm font-bold transition-all`}
+                                    >
+                                        {side?.running ? 'Turn Off' : 'Turn On'}
+                                    </button>
+                                </div>
                             </div>
 
                             <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-6">

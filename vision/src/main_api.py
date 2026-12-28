@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from train import training_manager, state
 from settings_manager import get_settings_manager
 import uvicorn
@@ -80,6 +80,111 @@ def get_camera():
     return camera
 
 inventory_api.get_camera = get_camera
+
+def open_side_camera():
+    """Start the second camera as the settings say. Returns the SideCamera, or None if there is none or it fails."""
+    from background_diff_detector import BackgroundDiffDetector
+    from inference import get_inference_engine
+    from side_camera import SideCamera
+
+    global side_camera_error
+    side_camera_error = None
+    settings = get_settings_manager()
+    chosen = settings.get("side_camera")
+    engine = get_inference_engine()
+    if not chosen:
+        engine.use_side_camera(None)
+        return None
+    engine.use_side_camera(None)  # let go of the device before it is opened again
+    try:
+        file = chosen.get("video_file")
+        cam = Camera(source=int(chosen.get("source") or 0), width=640, height=480, camera_type=chosen["type"],
+                     video_file=str(VIDEO_UPLOAD_DIR / file) if file else None, server_url=chosen.get("url"),
+                     playback_speed=10.0)  # a video file follows the main camera
+        cam.start()
+    except Exception as e:
+        side_camera_error = f"The second camera could not be started: {e}"
+        logger.error(side_camera_error)
+        return None
+    detector = BackgroundDiffDetector(calibration_file="calibration_bg_side.npy")
+    detector.load_calibration()
+    engine.use_side_camera(SideCamera(cam, detector, *SideCamera.load(settings.get("side_pose"))))
+    return engine.side
+
+side_camera_error = None
+
+def side_camera_status():
+    """What the second camera is and whether it helps."""
+    from inference import get_inference_engine
+
+    side, chosen = get_inference_engine().side, get_settings_manager().get("side_camera")
+    return {
+        "camera": chosen,
+        "running": side is not None,
+        "background": bool(side and side.detector.is_calibrated),
+        "ready": bool(side and side.ready),
+        "elevation": side.pose.elevation if side and side.pose else None,
+        "error": side.error if side and side.error else side_camera_error
+    }
+
+@app.get("/side_camera")
+def get_side_camera():
+    """The second camera, which looks at the same stretch of belt from the side."""
+    from inference import get_inference_engine
+
+    if get_settings_manager().get("side_camera") and get_inference_engine().side is None and side_camera_error is None:
+        open_side_camera()
+    return side_camera_status()
+
+inventory_api.open_side_camera = get_side_camera
+
+@app.post("/side_camera")
+def set_side_camera(camera_type: str, source: int = 1, url: str = None, video_file: str = None):
+    """
+    Use a second camera, at about 45 degrees above the belt, that sees the same stretch as the main one.
+
+    Afterwards calibrate the background, and then the cameras with three known bricks.
+
+    Args:
+        camera_type: "usb", "http" (webcam_server.py on another port) or "video_file" (played in step with the main video)
+        source: Number of the USB camera; the main one is 0
+        url: Address of the second webcam server, such as http://host.docker.internal:5001
+        video_file: Name of an uploaded video
+    """
+    if camera_type not in ("usb", "http", "video_file"):
+        raise HTTPException(status_code=400, detail="camera_type must be usb, http or video_file")
+    if camera_type == "http" and not (url or "").startswith(("http://", "https://")):
+        raise HTTPException(status_code=400, detail="Give the address of the second webcam server, such as "
+                                                    "http://host.docker.internal:5001")
+    if camera_type == "usb" and source == 0 and get_settings_manager().get("camera_type") == "usb":
+        raise HTTPException(status_code=400, detail="Camera 0 is the main camera. The second one is probably 1")
+    if camera_type == "video_file":
+        if not video_file or video_file != os.path.basename(video_file) or not (VIDEO_UPLOAD_DIR / video_file).exists():
+            raise HTTPException(status_code=400, detail="Choose an uploaded video")
+    chosen = {"type": camera_type, "source": source, "url": url, "video_file": video_file}
+    if chosen != get_settings_manager().get("side_camera"):  # it may stand elsewhere
+        get_settings_manager().update({"side_camera": chosen, "side_pose": None})
+    if open_side_camera() is None:
+        raise HTTPException(status_code=400, detail=side_camera_error)
+    return side_camera_status()
+
+@app.delete("/side_camera")
+def remove_side_camera():
+    """Go on with the main camera alone."""
+    get_settings_manager().update({"side_camera": None, "side_pose": None})
+    open_side_camera()
+    return side_camera_status()
+
+@app.get("/side_camera/frame")
+def side_camera_frame():
+    """What the second camera sees, as JPEG."""
+    from inference import get_inference_engine
+
+    side = get_inference_engine().side
+    frame = side.frame() if side else None
+    if frame is None:
+        raise HTTPException(status_code=404, detail="The second camera shows nothing")
+    return Response(cv2.imencode('.jpg', frame)[1].tobytes(), media_type="image/jpeg")
 
 def generate_video_stream():
     """Generate MJPEG video stream."""
@@ -265,6 +370,11 @@ def update_settings(settings: Dict[str, Any]):
         except (ValueError, TypeError):
             raise HTTPException(status_code=400, detail="video_playback_speed must be a number between 0.1 and 10")
 
+    # These need more than a new value
+    for key, path in (("side_camera", "/side_camera"), ("side_pose", "/side_camera")):
+        if key in settings and settings[key] != settings_manager.get(key):
+            raise HTTPException(status_code=400, detail=f"Use {path} to change {key}")
+
     # Update settings
     success = settings_manager.update(settings)
 
@@ -291,6 +401,7 @@ def reset_settings():
     if not success:
         raise HTTPException(status_code=500, detail="Failed to reset settings")
 
+    open_side_camera()
     logger.info("Settings reset to defaults")
     return {"message": "Settings reset to defaults", "settings": settings_manager.get_all()}
 
@@ -411,6 +522,7 @@ def start_inference(
     cam = get_camera()
     if cam is None:
         raise HTTPException(status_code=500, detail="Camera not available")
+    get_side_camera()
     
     # Define class names (update these based on your actual classes)
     class_names = [
@@ -553,6 +665,9 @@ def calibrate_background():
 
     if not success:
         raise HTTPException(status_code=400, detail=message)
+
+    if engine.side and not engine.side.calibrate():
+        message += ". The second camera gave no picture, so it is not calibrated"
 
     return {
         "message": message,
@@ -783,6 +898,7 @@ def get_calibration_status():
         "frame_width_mm": engine.belt_camera.frame_width_mm,
         "camera_elevation": engine.belt_camera.elevation,
         "camera": camera_status(engine),
+        "side_camera": side_camera_status(),
         "belt_marks": belt_marks_status(engine),
         "color": color_status(engine),
         "detector_info": calibration_info

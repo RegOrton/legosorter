@@ -147,7 +147,7 @@ def test_correcting_the_colour_keeps_the_first_guess(stock):
 
 def test_records_from_before_colours_are_kept(module, tmp_path):
     old = module.sqlite3.connect(tmp_path / "old.db")
-    old.executescript(module.SCHEMA.replace(",\n    color TEXT,\n    seen_color TEXT,\n    alternatives TEXT,\n    checked INTEGER NOT NULL DEFAULT 0", ""))
+    old.executescript(module.SCHEMA.replace(",\n    color TEXT,\n    seen_color TEXT,\n    alternatives TEXT,\n    checked INTEGER NOT NULL DEFAULT 0,\n    suggestions TEXT", ""))
     old.executescript("""INSERT INTO boxes VALUES (1, 30, 'filling'); INSERT INTO parts VALUES ('3001', 'Brick 2x4');
                          INSERT INTO items VALUES (7, 1, '3001', '3001', 0.9, 0, NULL, '', NULL);""")
     assert len(old.execute("SELECT * FROM items").fetchone()) == 9

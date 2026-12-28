@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 const API_URL = "http://localhost:8000";
 
 type Part = { part: string; name: string | null; color: string | null; count: number; unsure: number; boxes: { box: number; count: number }[] };
-type Item = { id: number; box: number; part: string; name: string | null; color: string | null; unsure: number; confidence: number; alternatives: string[]; has_image: number };
+type Suggestion = { part: string; name: string; image: string };
+type Item = { id: number; box: number; part: string; name: string | null; color: string | null; unsure: number; confidence: number; alternatives: string[]; has_image: number; suggestions: Suggestion[] | null };
 type Box = { id: number; count: number; capacity: number; status: string };
 type Plan = { boxes: { box: number; items: Item[] }[]; missing: Record<string, number> };
 type Sorting = {
@@ -14,6 +15,7 @@ type Sorting = {
     box_changes: { full: number; next: number }[];
     current_box: Box | null;
     recent: Item[];
+    finder: { waiting: number; asked: number; message: string | null };
     error: string | null;
 };
 type View = { title: string; query: string };
@@ -214,6 +216,11 @@ export default function InventoryPage() {
                             Every brick you confirm or correct teaches the sorter: {sorting?.checked ?? 0} so far. It learns from them when you{' '}
                             <a href="/training" className="text-emerald-400 hover:underline">train again</a>.
                         </p>
+                        {sorting && (sorting.finder.waiting > 0 || sorting.finder.message) && (
+                            <p className="text-sm text-zinc-300 mb-4">
+                                {sorting.finder.message ?? `Comparing with the catalogue of parts: ${sorting.finder.waiting} waiting`}
+                            </p>
+                        )}
                         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4">
                             {items.map((item) => (
                                 <div key={item.id} className={`bg-zinc-950 rounded-lg border overflow-hidden ${item.unsure ? 'border-amber-500/60' : 'border-zinc-800'}`}>
@@ -230,6 +237,25 @@ export default function InventoryPage() {
                                             <button className={quiet} onClick={() => correct(item)}>Correct</button>
                                             <button className={quiet} onClick={() => take([item.id])}>Take</button>
                                         </div>
+                                        {item.unsure && item.suggestions?.length ? (
+                                            <div className="border-t border-zinc-800 pt-2 space-y-1">
+                                                <div className="text-zinc-400">Could also be, drawn as it lay there:</div>
+                                                {item.suggestions.map((s) => (
+                                                    <button
+                                                        key={s.part}
+                                                        className="w-full flex items-center gap-2 text-left rounded bg-zinc-900 hover:bg-zinc-800 p-1"
+                                                        title={`Record this brick as ${s.part}, ${s.name}`}
+                                                        onClick={() => act(() => call(`/inventory/items/${item.id}/correct`, 'POST', { part: s.part }))}
+                                                    >
+                                                        <img src={s.image} alt="" className="w-12 h-12 rounded shrink-0" />
+                                                        <span className="min-w-0">
+                                                            <b className="font-mono">{s.part}</b>
+                                                            <span className="block text-zinc-400 line-clamp-2">{s.name}</span>
+                                                        </span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        ) : null}
                                     </div>
                                 </div>
                             ))}
