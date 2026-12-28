@@ -122,7 +122,7 @@ def step_seconds(level, batch_size, device, tries=3):
     computing = float(np.median(times[1:]))
     # Making a batch of images takes some 12 ms per image and thread
     making = 0.012 * batch_size / (min(os.cpu_count() or 1, 8) if device.type == "cuda" else 1)
-    return max(computing, making) * 1.1
+    return max(computing, making) * 1.2  # keeping the books, tests in between and saving
 
 
 def estimate(level_name="standard", epochs=None, batch_size=48, parts=None):

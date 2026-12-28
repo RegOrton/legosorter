@@ -1,0 +1,12 @@
+# Train on an NVIDIA graphics card. Needs a current NVIDIA driver, and Docker Desktop with WSL2 (Windows)
+# or the NVIDIA Container Toolkit (Linux):
+#   docker-compose -f docker-compose.yml -f docker-compose.gpu.yml up --build
+services:
+  vision:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

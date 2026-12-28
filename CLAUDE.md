@@ -131,7 +131,18 @@ curl -X POST "http://localhost:8000/capture/stop"
 curl -X POST "http://localhost:8000/train/start?epochs=30&batch_size=48&dataset=ldview"
 ```
 
-**Check training status**:
+**Hardcore training** (`&level=hardcore`, or choose it on the Training page):
+```bash
+curl "http://localhost:8000/train/estimate?level=hardcore"             # measures this machine for some 15 seconds
+curl -X POST "http://localhost:8000/train/start?level=hardcore"
+```
+- The large network, 1500 drawings per part instead of 252, 150 epochs instead of 30, extra practice on the parts that the model mixes up, and the average of the last weights (`train.LEVELS`).
+- **About 5 hours on 4 cores of a 2.1 GHz Xeon** without a graphics card: 1 hour for 36,000 drawings (made only once, 3.5 GB in `data/drawings/`), then 97 seconds per epoch, as measured. Standard training takes 40 minutes there, 11 of them for drawings.
+- It is saved after every epoch. After an interruption or Stop, the same start call goes on where it was. Changing the parts, epochs or batch size starts anew.
+- With an NVIDIA graphics card (not tested): `docker-compose -f docker-compose.yml -f docker-compose.gpu.yml up --build`. The drawings still need the processor.
+- What it brings has only been measured at a fifth of its length, see Accuracy.
+
+**Check training status** (`seconds_left` says how long it still takes):
 ```bash
 curl http://localhost:8000/train/status
 ```
@@ -222,6 +233,8 @@ In AUTO mode the engine follows every brick across the view (`brick_tracker.py`)
 - **Stopped belt**: a centred brick that has been still for 8 frames is classified where it is.
 - **Missed detections**: a brick can vanish for up to 8 frames without being counted again.
 - **Delays**: with a live camera, positions are predicted from the time between frames, so a stall does not count a brick twice. Six belt videos gave the same count at every 1st, 2nd, 3rd and 5th frame. With repeated stalls of a third of a second, 98 of 120 simulated runs were exact; at half a second, extra counts become common.
+- **Seams and flaps of the belt** (`belt_marks.py`): these come round with every turn and would be counted as bricks. Take all bricks off, start the belt, then Settings > Detector > Learn Empty Belt, and stop after one turn. Or `POST /inference/belt/learn` and `/inference/belt/learn/stop`. What passes later at the same height, in the same size and with the same look is not counted. Kept in `output/belt_marks.npz`; `DELETE /inference/belt/learn` forgets it, for example after moving the camera.
+- **White bricks on a white belt**: the detector also uses sharp edges that the empty belt does not have, and fills in what they enclose. In 19 real belt videos, this and the belt marks lowered the records that were not one of the 374 single bricks from 80 to 42. About half of those are real bricks, such as pairs that touch. A long white brick on its side can still break up.
 - **New bricks come in from the side**: a box that first appears mid-belt, within another or where a group was, is not counted.
 - **Touching bricks**: they are followed as one, but classified and recorded separately (`brick_splitter.py`), if most frames show several. It cuts between the notches where two shapes meet, more readily if the two sides differ in colour. Each brick is recorded as unsure, so that the pictures get a look.
   - On pictures of two real bricks pushed together, 36 of 39 were separated in a single frame (39 pairs not used for tuning), but only 10 of 25 pairs of gears and wheels. In 13 whole belt videos (191 passes) no single brick was cut in two, and both real pairs of touching bricks were separated. Two pairs of small black, yellow or grey parts were not.
@@ -265,14 +278,16 @@ Measured by playing 19 real belt videos through the engine: 374 single bricks of
 | The same, with outlines | 77% | 87% | 72% | 88% |
 | Also trained on belt videos, no outlines | 81% | 92% | 74% | 93% |
 | Both | 88% | 94% | 85% | 94% |
+| Hardcore, a fifth of its length (500 drawings, 30 epochs), with belt marks | 91% | - | 78% | 97% |
 
 - The belt videos in training and test are the same belt, camera and light. On another belt, expect less from them, and more from your own photos and checked bricks.
 - Which part the camera was worked out from (3001, 3002, 3010 or 3023) made a difference of two points.
 - The weight of the outlines was chosen on the same videos, though anything from two thirds to 1.3 times it gives the same.
-- Bricks hanging over the edge of the belt: 83% right.
-- Still hard: a 1x2 tile taken for the 1x2 cheese slope, a 2x4 brick on its side for a 1x4.
+- With 181 bricks, differences of 2 or 3 points can be chance. The shortened hardcore training also raised the photo test from 79% to 81%, and the six parts without belt videos from 82% to 88% there.
+- Bricks hanging over the edge of the belt: 83% right, 96% of 23 with the shortened hardcore training.
+- Still hard: a 1x2 tile taken for the 1x2 cheese slope.
 - Six parts were in no video: 2357, 3020, 3021, 3022, 3034 and 3832.
-- Not counted here: white bricks on a white belt can break into pieces that are recorded as extra bricks, and neighbours that come close can be recorded as one.
+- Not counted here: neighbours that come close can be recorded as one.
 
 #### Camera Angle and Brick Size
 
@@ -338,6 +353,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`webcam_client.py`** - WebcamClient class for fetching frames from Windows host
 - **`inference.py`** - Real-time inference engine: detect, track, crop, then nearest-neighbor search
 - **`brick_tracker.py`** - Follows each brick across the view, so it is classified once, from two angles where possible
+- **`belt_marks.py`** - Seams and flaps of the belt, learned from the empty belt, which are not counted as bricks
 - **`brick_size.py`** - Measures a brick and compares it with the sizes each part can have
 - **`brick_geometry.py`** - Compares a brick's outline along the belt with the exact shape of each part, and works out where the camera is
 - **`brick_color.py`** - Names a brick's colour whatever the light, and understands colour words
@@ -369,6 +385,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`vision/output/models/`** - Trained models (lego_embedder_final.pth)
 - **`vision/output/reference_db.npz`** - Reference embedding database for nearest-neighbor classification
 - **`vision/output/inventory.db`** - The inventory
+- **`vision/output/belt_marks.npz`** - Seams and flaps of the belt
 - **`vision/output/calibration_bg.npy`** - Saved calibration background (auto-loaded on startup)
 - **`vision/output/settings.json`** - Persistent settings (dataset, epochs, batch_size, camera_type, video_file)
 - **`vision/output/video_uploads/`** - Uploaded video files for video file mode
