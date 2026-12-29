@@ -33,7 +33,8 @@ class Camera:
         self.logger = logging.getLogger(__name__)
         self.video_file = video_file
         self.playback_speed = playback_speed
-        self._lock = threading.Lock()  # Thread-safe access to video capture
+        self._lock = threading.RLock()  # OpenCV crashes the whole process if a capture is closed while another thread reads it
+        self.released = False  # closed for good, unless someone calls start
         self.frame_delay = None  # Will be calculated based on video FPS
         self.last_frame_time = 0
         self.last_frame = None  # the newest frame anyone read
@@ -54,11 +55,12 @@ class Camera:
         :param video_file: Path to video file (required if camera_type is "video_file")
         """
         self.logger.info(f"Switching camera type from {self.camera_type} to {camera_type}")
-        self.release()
-        self.camera_type = camera_type
-        if video_file:
-            self.video_file = video_file
-        self.start()
+        with self._lock:
+            self.release()
+            self.camera_type = camera_type
+            if video_file:
+                self.video_file = video_file
+            self.start()
 
     def set_playback_speed(self, speed: float):
         """
@@ -70,13 +72,19 @@ class Camera:
             return
         self.logger.info(f"Setting playback speed to {speed}x")
         self.playback_speed = speed
-        if self.frame_delay is not None:
-            # Recalculate delay based on new speed
-            fps = self.cap.get(cv2.CAP_PROP_FPS) if self.cap else 30
-            self.frame_delay = (1.0 / fps) / self.playback_speed
+        with self._lock:
+            if self.frame_delay is not None:
+                # Recalculate delay based on new speed
+                fps = self.cap.get(cv2.CAP_PROP_FPS) if self.cap else 30
+                self.frame_delay = (1.0 / fps) / self.playback_speed
 
     def start(self):
         """Opens the video source."""
+        with self._lock:
+            self._open()
+            self.released = False
+
+    def _open(self):
         self.logger.info(f"Opening camera (type: {self.camera_type}, source: {self.source})")
 
         if self.camera_type == CAMERA_VIDEO_FILE:
@@ -144,6 +152,8 @@ class Camera:
         :return: (success, frame)
         """
         with self._lock:
+            if self.released:
+                return False, None  # whoever still holds this one must not take the device from its successor
             if not self.cap or not self.cap.isOpened():
                 self.logger.warning("Camera not opened, attempting to restart...")
                 self.start()
@@ -175,19 +185,16 @@ class Camera:
                 self.logger.warning("Invalid frame data received")
                 return False, None
 
-            # Handle playback speed timing for video files
+            # Play a video at its own speed
+            wait = 0
             if self.camera_type == CAMERA_VIDEO_FILE and self.frame_delay:
-                current_time = time.time()
-                elapsed = current_time - self.last_frame_time
-
-                # If we're reading too fast, sleep to match desired playback speed
-                if elapsed < self.frame_delay:
-                    time.sleep(self.frame_delay - elapsed)
-
-                self.last_frame_time = time.time()
+                now = time.time()
+                wait = max(self.last_frame_time + self.frame_delay - now, 0)
+                self.last_frame_time = now + wait
 
             self.last_frame = frame
-            return True, frame
+        time.sleep(wait)  # without the lock, or nobody else would ever get it
+        return True, frame
 
     def restart_video(self):
         """Play a video file from its beginning."""
@@ -216,8 +223,10 @@ class Camera:
 
     def release(self):
         """Releases the camera resource."""
-        if self.cap:
-            self.cap.release()
+        with self._lock:
+            self.released = True
+            if self.cap:
+                self.cap.release()
         self.logger.info("Camera released")
 
 if __name__ == "__main__":

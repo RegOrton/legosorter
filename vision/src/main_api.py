@@ -15,6 +15,7 @@ from training_data import PART_ID
 import torchvision.transforms as transforms
 from typing import Dict, Any, List
 import shutil
+import threading
 import time
 
 # Configure logging
@@ -41,45 +42,52 @@ app.add_middleware(
 
 # Global camera instance
 camera = None
+camera_lock = threading.Lock()
 
 def get_camera():
     """Get or create camera instance."""
     global camera
-    if camera is None:
-        # Get camera type from settings
-        settings_manager = get_settings_manager()
-        camera_type = settings_manager.get("camera_type")
-        video_file = settings_manager.get("video_file")
-        playback_speed = settings_manager.get("video_playback_speed", 1.0)
+    with camera_lock:
+        if camera is None:
+            camera = open_camera()
+        return camera
 
-        logger.info(f"Initializing camera with type: {camera_type}")
+def open_camera():
+    """The camera from the settings, or None if it does not open."""
+    # Get camera type from settings
+    settings_manager = get_settings_manager()
+    camera_type = settings_manager.get("camera_type")
+    video_file = settings_manager.get("video_file")
+    playback_speed = settings_manager.get("video_playback_speed", 1.0)
 
-        # Handle video file camera type
-        if camera_type == "video_file":
-            if video_file:
-                video_path = VIDEO_UPLOAD_DIR / video_file
-                logger.info(f"Using video file: {video_path}")
-                camera = Camera(
-                    source=0,
-                    width=640,
-                    height=480,
-                    camera_type=camera_type,
-                    video_file=str(video_path),
-                    playback_speed=playback_speed
-                )
-            else:
-                logger.error("Video file camera type selected but no video file specified")
-                return None
+    logger.info(f"Initializing camera with type: {camera_type}")
+
+    # Handle video file camera type
+    if camera_type == "video_file":
+        if video_file:
+            video_path = VIDEO_UPLOAD_DIR / video_file
+            logger.info(f"Using video file: {video_path}")
+            cam = Camera(
+                source=0,
+                width=640,
+                height=480,
+                camera_type=camera_type,
+                video_file=str(video_path),
+                playback_speed=playback_speed
+            )
         else:
-            camera = Camera(source=0, width=640, height=480, camera_type=camera_type)
+            logger.error("Video file camera type selected but no video file specified")
+            return None
+    else:
+        cam = Camera(source=0, width=640, height=480, camera_type=camera_type)
 
-        try:
-            camera.start()
-            logger.info(f"Camera initialized for streaming (type: {camera_type})")
-        except Exception as e:
-            logger.error(f"Failed to initialize camera: {e}")
-            camera = None
-    return camera
+    try:
+        cam.start()
+        logger.info(f"Camera initialized for streaming (type: {camera_type})")
+    except Exception as e:
+        logger.error(f"Failed to initialize camera: {e}")
+        return None
+    return cam
 
 inventory_api.get_camera = workflow.get_camera = get_camera
 
@@ -197,7 +205,9 @@ def generate_video_stream():
     
     import inference
 
-    while True:
+    failures = 0
+    while failures < 50:
+        cam = camera or cam  # another one may have been chosen in the settings
         engine = inference.inference_engine
         if engine is not None and engine.state.is_running and cam.last_frame is not None:
             # Show what the engine reads. Reading too would take every other frame away from it
@@ -206,6 +216,7 @@ def generate_video_stream():
         else:
             ret, frame = cam.get_frame()
         if ret and frame is not None:
+            failures = 0
             # Encode frame as JPEG
             ret, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 85])
             if ret:
@@ -213,8 +224,9 @@ def generate_video_stream():
                 yield (b'--frame\r\n'
                        b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
         else:
-            logger.warning("Failed to get frame from camera")
-            break
+            failures += 1  # for a moment while another camera is opened
+            time.sleep(0.1)
+    logger.warning("Failed to get frame from camera")
 
 @app.get("/")
 def root():
@@ -323,6 +335,7 @@ def update_settings(settings: Dict[str, Any]):
     Args:
         settings: Dictionary of settings to update (dataset, epochs, batch_size, camera_type, video_file, video_playback_speed)
     """
+    global camera
     settings_manager = get_settings_manager()
 
     # Validate settings
@@ -377,19 +390,32 @@ def update_settings(settings: Dict[str, Any]):
         if key in settings and settings[key] != settings_manager.get(key):
             raise HTTPException(status_code=400, detail=f"Use {path} to change {key}")
 
+    new_camera = any(key in settings and settings[key] != settings_manager.get(key)
+                     for key in ("camera_type", "video_file", "video_playback_speed"))
+    if camera is not None and settings.get("camera_type", camera.camera_type) != camera.camera_type:
+        new_camera = True  # /camera/type had chosen another one meanwhile
+
     # Update settings
     success = settings_manager.update(settings)
 
     if not success:
         raise HTTPException(status_code=500, detail="Failed to save settings")
 
-    # If camera_type, video_file, or playback speed was changed, reset the global camera instance
-    if "camera_type" in settings or "video_file" in settings or "video_playback_speed" in settings:
-        global camera
+    if new_camera:
+        import inference
+
+        engine = inference.inference_engine
+        running = engine is not None and engine.state.is_running
+        if running:
+            engine.stop()  # it would go on reading the old camera
         if camera is not None:
             logger.info("Camera settings changed, resetting camera instance")
             camera.release()
             camera = None
+        if running:
+            cam = get_camera()
+            if cam is not None:
+                engine.start(cam)
 
     logger.info(f"Settings updated: {settings}")
     return {"message": "Settings updated successfully", "settings": settings_manager.get_all()}

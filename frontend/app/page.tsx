@@ -251,6 +251,11 @@ export default function WorkflowPage() {
             clearInterval(timer);
         };
     }, [refresh]);
+    useEffect(() => {
+        if (!message || message.bad) return;
+        const timer = setTimeout(() => setMessage(null), 6000);
+        return () => clearTimeout(timer);
+    }, [message]);
 
     const act: Act = async (action) => {
         setBusy(true);

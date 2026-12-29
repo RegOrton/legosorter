@@ -115,3 +115,36 @@ def test_downloads_run_in_the_background(client, sandbox):
     status = flow.DOWNLOADS["photos"].status()
     assert status["failed"] and status["message"] == "Did not finish: no space left"
     assert look(client)[2]["photos"]["detail"] == status["message"]
+
+
+def test_choosing_another_video_reaches_a_running_sorter(api, client, engine, monkeypatch):
+    made = []
+
+    class Video(FakeCamera):
+        camera_type = "video_file"
+        released = False
+
+        def __init__(self, video_file=None, **_):
+            self.video_file = video_file
+            made.append(self)
+
+        def start(self):
+            pass
+
+        def release(self):
+            self.released = True
+
+    monkeypatch.setattr(api, "Camera", Video)
+    monkeypatch.setattr(api, "camera", None)
+    try:
+        assert client.post("/settings", json={"camera_type": "video_file", "video_file": "one.mp4"}).status_code == 200
+        engine.start(api.get_camera())
+        client.post("/settings", json={"camera_type": "video_file", "video_file": "two.mp4"})
+        assert engine.state.is_running
+        assert engine.camera is api.camera and engine.camera.video_file.endswith("two.mp4")
+        assert made[0].released
+
+        client.post("/settings", json={"camera_type": "video_file", "video_file": "two.mp4", "epochs": 12})
+        assert engine.camera is made[-1] and len(made) == 2, "saving other settings must leave the camera alone"
+    finally:
+        engine.stop()

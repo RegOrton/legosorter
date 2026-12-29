@@ -1,4 +1,5 @@
 """Does the live engine find each brick, and act on it exactly once?"""
+import threading
 import time
 from pathlib import Path
 
@@ -215,6 +216,36 @@ def test_video_file_camera_loops(sandbox, tmp_path):
     cam.start()
     assert all(cam.get_frame()[0] for _ in range(12))
     cam.release()
+
+
+def test_switching_the_camera_while_another_thread_reads_it(sandbox, tmp_path):
+    path = str(tmp_path / "v.mp4")
+    out = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"mp4v"), 100, (640, 480))
+    for _ in range(50):
+        out.write(np.random.randint(0, 255, (480, 640, 3), np.uint8))
+    out.release()
+    cam = sandbox.load("camera").Camera(camera_type="video_file", video_file=path, playback_speed=10)
+    cam.start()
+    stop, bad = threading.Event(), []
+
+    def read():
+        while not stop.is_set():
+            try:
+                cam.get_frame()
+            except Exception as e:
+                bad.append(e)
+
+    threads = [threading.Thread(target=read) for _ in range(2)]
+    [t.start() for t in threads]
+    for _ in range(30):
+        cam.set_camera_type("video_file")
+        time.sleep(0.005)
+    assert cam.get_frame()[0]
+    cam.release()
+    assert cam.get_frame() == (False, None), "a closed camera must not open itself again"
+    stop.set()
+    [t.join() for t in threads]
+    assert not bad
 
 
 def test_webcam_url_comes_from_the_environment(sandbox, monkeypatch):
