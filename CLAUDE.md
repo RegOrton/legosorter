@@ -332,6 +332,22 @@ Measured by playing 19 real belt videos through the engine: 374 single bricks of
 - Measured before parts that do not fit their outline were marked unsure, which lowers "Sure" by some 7 points.
 - Not counted here: neighbours that come close can be recorded as one.
 
+**With 100 parts** (the set "common and special"; large network, 300 drawings per part, 20 epochs continued from the 24-part model, 2 h 42 min on 4 cores of the same processor). Same live engine, with outlines and belt marks, on 52 belt videos, only bricks kept out of training:
+
+| Bricks | Model | Right | Sure | Right when sure | Sure but wrong |
+|---|---|---|---|---|---|
+| 181 of the 18 common kinds | 24 parts | 91% | 72% | 97% | 2% |
+| The same | 100 parts | 84% | 71% | 96% | 3% |
+| 165 of 33 other kinds, mostly special | 100 parts | 90% | 76% | 98% | 2% |
+
+- **More parts cost accuracy on the common ones.** If you only have common bricks, keep the set of 24.
+- Two more of the 33 kinds' bricks were not recorded as single bricks. Counting them as wrong makes it 89%.
+- Special bricks were named with confidence but wrongly 46 times in 100 by the 24-part model, before the check of outlines (28 with it). Those were other bricks of partly other kinds, so only roughly comparable.
+- Again the same belt, camera and light in training and test, and only 1 to 13 bricks per kind.
+- 49 parts were never filmed. On downloaded photos in changed colours they are right 86% of the time (46 parts, 650 photos), the filmed ones 80% (1008 photos). How they do on a belt is not known.
+- 3062b, 4589 and 50950 have neither videos nor test photos: learned from drawings, not tested.
+- Weakest on photos: 3007 (25%), 3622 (38%), 47905 (50%).
+
 #### Camera Angle and Brick Size
 
 This older check needs one lying brick and no moving belt. It is not used for a brick whose outline could be compared.
