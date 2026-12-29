@@ -19,6 +19,7 @@ export type Step = { id: string; state: StepState; detail: string };
 export type Workflow = {
     stages: { id: string; steps: Step[] }[];
     next: { stage: string; step: string } | null;
+    belt_region: number[]; // left, top, right, bottom as shares of the picture
     running: boolean;
     error: string | null;
 };

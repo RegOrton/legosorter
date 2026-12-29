@@ -35,6 +35,8 @@ DEFAULT_SETTINGS = {
     "side_pose": None,  # [belt width in mm, elevation, field of view, turn in degrees, x, y], worked out from known bricks
     "video_file": None,
     "video_playback_speed": 1.0,
+    "belt_edges_set": False,  # the user has said where the belt is in the picture
+    "belt_seams_checked": False,  # the empty belt was watched, or the user said that it has no seams
     # Detector parameters
     "detector": {
         "min_area_percent": 0.001,

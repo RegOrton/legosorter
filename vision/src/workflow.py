@@ -116,27 +116,37 @@ def setup_steps(engine, camera_works, settings):
     if not camera_works:
         blocked = "The camera comes first"
         yield step("background", BLOCKED, blocked)
-        yield step("belt", BLOCKED, blocked)
-        yield step("shape", BLOCKED, blocked)
+        for later in ("edges", "belt", "shape"):
+            yield step(later, BLOCKED, blocked)
         return
     ready = engine.state.is_calibrated
     yield step("background", DONE if ready else TODO,
                "The sorter knows the empty belt" if ready else
                "Take all bricks off the belt, so that the sorter learns what it looks like empty")
+    # Edges and seams come before measuring: a seam, or what is beside the belt, would be measured as a brick
+    edges = bool(settings.get("belt_edges_set")) or tuple(engine.detector.belt_region) != (0, 0, 1, 1)
+    yield step("edges", DONE if edges else RECOMMENDED,
+               "Only what is on the belt is looked at" if edges else
+               "Show where the belt is in the picture, so that nothing beside it is taken for a brick")
+    seams = len(belt) > 0 or bool(settings.get("belt_seams_checked"))
     if belt.learning:
         yield step("belt", RUNNING, "Watching the empty belt. Stop after one full turn")
     else:
-        yield step("belt", DONE if len(belt) else OPTIONAL if ready else BLOCKED,
+        yield step("belt", DONE if seams else RECOMMENDED if ready and edges else BLOCKED,
                    f"{len(belt)} seams or flaps will not be counted" if len(belt) else
-                   "Only needed if a seam or flap of the belt is counted as a brick")
+                   "The belt has no seams that look like bricks" if seams else
+                   "Let the empty belt go round once, so that its seams and flaps are not counted as bricks" if ready and edges else
+                   "The empty belt and its edges come first")
     if calibrating:
         yield step("shape", RUNNING, calibrating.message)
     elif engine.camera_pose:
         side = engine.side
         yield step("shape", DONE, "Outlines are compared" + (
             ", from both cameras" if side and side.ready else ". The second camera is not calibrated yet" if side else ""))
+    elif not (ready and edges and seams) or belt.learning:
+        yield step("shape", BLOCKED, "The empty belt, its edges and its seams come first")
     else:
-        yield step("shape", RECOMMENDED if ready else BLOCKED,
+        yield step("shape", RECOMMENDED,
                    engine.last_camera_message or "Run three bricks of one kind past. Many more bricks get the right name")
 
 
@@ -248,4 +258,5 @@ def workflow():
         {"id": "check", "steps": list(check_steps(inventory))},
         {"id": "find", "steps": list(find_steps(inventory))},
     ]
-    return {"stages": stages, "next": next_step(stages), "running": engine.state.is_running, "error": engine.state.error}
+    return {"stages": stages, "next": next_step(stages), "belt_region": engine.detector.belt_region,
+            "running": engine.state.is_running, "error": engine.state.error}

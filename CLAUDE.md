@@ -106,7 +106,7 @@ docker-compose down
 
 `http://localhost:3000` opens the workflow page. It shows the next step at the top and five stages, each done on the page itself:
 
-1. **Set up**: camera, empty belt, measuring with three bricks, seams of the belt
+1. **Set up**: camera, empty belt, edges of the belt (drag four lines on the picture), seams of the belt, measuring with three bricks. Measuring waits for edges and seams, because a seam would be measured as a brick
 2. **Teach**: choose the parts (24 common ones, or 100 with special bricks), download pictures, train
 3. **Sort**: start and stop, which box to put under the belt, the latest bricks
 4. **Check**: one doubtful brick after another. Press 1 to 9 for the right part, S to skip; every answer can be undone
@@ -261,7 +261,7 @@ In AUTO mode the engine follows every brick across the view (`brick_tracker.py`)
 | `stabilizing` | Following a brick that is not classified yet |
 | `classified` | Every brick in view has been classified |
 
-Tell the detector which part of the picture is the belt, so that nothing beside it is mistaken for a brick (left, top, right, bottom as fractions):
+Tell the detector which part of the picture is the belt, so that nothing beside it is mistaken for a brick. Drag the lines under Set up on the start page, or (left, top, right, bottom as fractions):
 ```bash
 curl -X POST "http://localhost:8000/inference/detector/params?belt_region=0,0.06,1,0.93"
 ```
@@ -434,7 +434,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`settings/page.tsx`** - Settings page for configuring dataset, training parameters, camera source, and video file upload
 - **`layout.tsx`** - Root layout
 - **`globals.css`** - Tailwind CSS styles
-- **`../components/`** - Shared parts: `api.ts` (calls and types), `CheckBricks.tsx`, `PickList.tsx`, `Header.tsx`
+- **`../components/`** - Shared parts: `api.ts` (calls and types), `BeltEdges.tsx`, `CheckBricks.tsx`, `PickList.tsx`, `Header.tsx`
 
 ### Data Directories
 

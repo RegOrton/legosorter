@@ -846,6 +846,8 @@ def stop_learning_belt():
     from inference import get_inference_engine
 
     engine = get_inference_engine()
+    if engine.belt_marks.learning:
+        get_settings_manager().set("belt_seams_checked", True)
     engine.learn_belt(False)
     return {"message": f"{len(engine.belt_marks)} marks on the belt are known and will not be counted",
             "belt_marks": belt_marks_status(engine)}
@@ -858,6 +860,7 @@ def forget_belt():
     engine = get_inference_engine()
     engine.learn_belt(False)
     engine.belt_marks.clear()
+    get_settings_manager().set("belt_seams_checked", False)
     return {"message": "All marks forgotten", "belt_marks": belt_marks_status(engine)}
 
 def belt_marks_status(engine):
@@ -1009,6 +1012,8 @@ def update_detector_params(
 
         # Save back to settings
         settings_manager.set("detector", current_detector)
+        if belt_region is not None:
+            settings_manager.set("belt_edges_set", True)
         logger.info(f"Saved detector params to settings: {updated_params}")
 
     logger.info(f"Updated detector params: {updated_params}")

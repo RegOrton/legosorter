@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { BeltEdges } from '@/components/BeltEdges';
 import { CheckBricks } from '@/components/CheckBricks';
 import { PickList } from '@/components/PickList';
 import { API_URL, call, count, field, label, primary, quiet, type Sorting, type Step, type StepState, type Workflow } from '@/components/api';
@@ -14,7 +15,7 @@ const STAGES: Record<string, { title: string; about: string }> = {
 };
 
 const STEPS: Record<string, string> = {
-    camera: "Camera", background: "Learn the empty belt", belt: "Ignore the belt's seams", shape: "Measure with three bricks",
+    camera: "Camera", background: "Learn the empty belt", edges: "Mark the belt's edges", belt: "Ignore the belt's seams", shape: "Measure with three bricks",
     parts: "Choose the parts", photos: "Download photos of bricks", belt_videos: "Download pictures from a belt", train: "Train the sorter",
     sort: "Sort bricks", check: "Check doubtful bricks", find: "Collect parts",
 };
@@ -53,6 +54,8 @@ function StepRow({ step, now, children }: { step: Step; now: boolean; children?:
 
 function Setup({ steps, flow, act, now }: { steps: Record<string, Step>; flow: Workflow; act: Act; now?: string }) {
     const [part, setPart] = useState("3001");
+    const [editing, setEditing] = useState<boolean | null>(null);
+    const marking = steps.edges.state !== "blocked" && (editing ?? now === "edges");
     const main = (id: string) => (now === id ? primary : quiet);
     return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -64,6 +67,19 @@ function Setup({ steps, flow, act, now }: { steps: Record<string, Step>; flow: W
                     <button className={main("background")} onClick={() => act(async () => { await watch(flow); return call('/inference/calibrate', 'POST'); })}>
                         {steps.background.state === "done" ? "Learn it again" : "The belt is empty"}
                     </button>
+                </StepRow>
+                <StepRow step={steps.edges} now={now === "edges"}>
+                    {!marking && <button className={main("edges")} onClick={() => setEditing(true)}>{steps.edges.state === "done" ? "Change" : "Mark the edges"}</button>}
+                </StepRow>
+                <StepRow step={steps.belt} now={now === "belt"}>
+                    <button className={main("belt")} onClick={() => act(async () => { await watch(flow); return call(`/inference/belt/learn${steps.belt.state === "running" ? '/stop' : ''}`, 'POST'); })}>
+                        {steps.belt.state === "running" ? "Stop after one turn" : steps.belt.state === "done" ? "Watch it again" : "Watch the empty belt"}
+                    </button>
+                    {steps.belt.state === "recommended" && (
+                        <button className={quiet} onClick={() => act(async () => { await call('/settings', 'POST', { belt_seams_checked: true }); })}>
+                            My belt has no seams
+                        </button>
+                    )}
                 </StepRow>
                 <StepRow step={steps.shape} now={now === "shape"}>
                     {steps.shape.state === "running" ? (
@@ -78,15 +94,10 @@ function Setup({ steps, flow, act, now }: { steps: Record<string, Step>; flow: W
                         </>
                     )}
                 </StepRow>
-                <StepRow step={steps.belt} now={now === "belt"}>
-                    <button className={main("belt")} onClick={() => act(async () => { await watch(flow); return call(`/inference/belt/learn${steps.belt.state === "running" ? '/stop' : ''}`, 'POST'); })}>
-                        {steps.belt.state === "running" ? "Stop after one turn" : "Watch the empty belt"}
-                    </button>
-                </StepRow>
             </ol>
             <div>
                 {steps.camera.state === "done"
-                    ? <img src={`${API_URL}/video/stream`} alt="What the camera sees" className="w-full rounded-lg border border-zinc-800 bg-zinc-950" />
+                    ? <BeltEdges region={flow.belt_region} editing={marking} done={() => setEditing(false)} act={act} />
                     : <div className="aspect-video rounded-lg border border-zinc-800 bg-zinc-950 flex items-center justify-center text-zinc-400">No picture</div>}
                 <p className="text-sm text-zinc-400 mt-3">
                     A second camera, the light and the finer adjustments are in <Link href="/settings" className="text-blue-300 underline">Settings</Link>.

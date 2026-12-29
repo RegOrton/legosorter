@@ -50,10 +50,17 @@ def test_from_nothing_to_sorting(client, engine, sandbox):
     engine.detector.calibrate(blank(200), save_to_disk=False)
     engine.state.is_calibrated = True
     states, now, _ = look(client)
-    assert now == "train" and states["shape"] == "recommended"  # without a model nothing else helps
+    assert now == "train" and states["edges"] == "recommended"  # without a model nothing else helps
     engine.reference_db = {"part_ids": settings.get("parts"), "embeddings": np.eye(128)[:24], "sizes": None, "shapes": None}
+    # Edges and seams come before measuring, or they would be measured as bricks
     states, now, _ = look(client)
-    assert now == "shape" and states["sort"] == "todo"
+    assert now == "edges" and states["sort"] == "todo" and states["belt"] == states["shape"] == "blocked"
+    assert client.post("/inference/detector/params?belt_region=0,0,1,1").status_code == 200  # it fills the picture
+    states, now, _ = look(client)
+    assert now == "belt" and states["edges"] == "done" and states["shape"] == "blocked"
+    assert client.post("/settings", json={"belt_seams_checked": True}).status_code == 200
+    states, now, _ = look(client)
+    assert now == "shape" and states["belt"] == "done"
     engine.camera_pose = sandbox.load("brick_geometry").CameraPose(150)
     states, now, _ = look(client)
     assert now == "sort" and states["photos"] == "optional"  # it knows its parts already
@@ -63,6 +70,23 @@ def test_from_nothing_to_sorting(client, engine, sandbox):
         (data / folder / "train" / "3001" / "a.jpg").write_bytes(b"x")
     states, now, steps = look(client)
     assert now == "sort" and steps["photos"]["detail"] == "1 of 24 parts have photos"
+
+
+def test_watching_a_belt_without_seams_is_enough(client, engine):
+    engine.detector.calibrate(blank(200), save_to_disk=False)
+    engine.state.is_calibrated = engine.state.is_running = True
+    client.post("/inference/detector/params?belt_region=0,0.1,1,0.9")
+    assert client.get("/workflow").json()["belt_region"] == [0, 0.1, 1, 0.9]
+    client.post("/inference/belt/learn/stop")  # nothing was watched
+    assert look(client)[0]["belt"] == "recommended"
+    client.post("/inference/belt/learn")
+    states, now, _ = look(client)
+    assert now == "belt" and states["belt"] == "running" and states["shape"] == "blocked"
+    client.post("/inference/belt/learn/stop")
+    states, _, steps = look(client)
+    assert states["belt"] == "done" and "no seams" in steps["belt"]["detail"] and states["shape"] == "recommended"
+    client.delete("/inference/belt/learn")
+    assert look(client)[0]["shape"] == "blocked"
 
 
 def test_after_sorting(client, engine, sandbox):
