@@ -152,7 +152,7 @@ curl -X POST "http://localhost:8000/train/start?level=hardcore"
 - **About 5 hours on 4 cores of a 2.1 GHz Xeon** without a graphics card: 1 hour for 36,000 drawings (made only once, 3.5 GB in `data/drawings/`), then 97 seconds per epoch, as measured. Standard training takes 40 minutes there, 11 of them for drawings.
 - It is saved after every epoch. After an interruption or Stop, the same start call goes on where it was. Changing the parts, epochs or batch size starts anew.
 - With an NVIDIA graphics card (not tested): `docker-compose -f docker-compose.yml -f docker-compose.gpu.yml up --build`. The drawings still need the processor.
-- What it brings has only been measured at a fifth of its length, see Accuracy.
+- With 100 parts it takes some 18 hours there and 15 GB for 150,000 drawings. At full length it was no better on belt videos than a short training, but better on photos: see Accuracy.
 
 **Check training status** (`seconds_left` says how long it still takes):
 ```bash
@@ -338,15 +338,18 @@ Measured by playing 19 real belt videos through the engine: 374 single bricks of
 |---|---|---|---|---|---|
 | 181 of the 18 common kinds | 24 parts | 91% | 72% | 97% | 2% |
 | The same | 100 parts | 84% | 71% | 96% | 3% |
+| The same | 100 parts, full length | 86% | 72% | 96% | 3% |
 | 165 of 33 other kinds, mostly special | 100 parts | 90% | 76% | 98% | 2% |
+| The same | 100 parts, full length | 89% | 78% | 98% | 1% |
 
+- **Full length** is all of `level=hardcore`: 1500 drawings per part and 150 epochs, 17 hours. On the belt it makes no measurable difference: of the 346 bricks, 11 that were wrong became right and 9 that were right became wrong. On photos it helps, see below.
 - **More parts cost accuracy on the common ones.** If you only have common bricks, keep the set of 24.
-- Two more of the 33 kinds' bricks were not recorded as single bricks. Counting them as wrong makes it 89%.
+- Two more of the 33 kinds' bricks were not recorded as single bricks. Counting them as wrong makes it 89%, and 88% at full length.
 - Special bricks were named with confidence but wrongly 46 times in 100 by the 24-part model, before the check of outlines (28 with it). Those were other bricks of partly other kinds, so only roughly comparable.
 - Again the same belt, camera and light in training and test, and only 1 to 13 bricks per kind.
-- 49 parts were never filmed. On downloaded photos in changed colours they are right 86% of the time (46 parts, 650 photos), the filmed ones 80% (1008 photos). How they do on a belt is not known.
+- 49 parts were never filmed. On downloaded photos in changed colours they are right 86% of the time (46 parts, 650 photos), the filmed ones 80% (1008 photos). At full length 92% and 87%. How they do on a belt is not known.
 - 3062b, 4589 and 50950 have neither videos nor test photos: learned from drawings, not tested.
-- Weakest on photos: 3007 (25%), 3622 (38%), 47905 (50%).
+- Weakest on photos: 3007 (25%), 3622 (38%), 47905 (50%). At full length 3007 (25%), 3004 (52%), 47905 (58%), 3622 (62%).
 
 #### Camera Angle and Brick Size
 
