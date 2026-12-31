@@ -2,9 +2,11 @@
 
 from typing import Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+import box_labels
 from brick_color import NAMES, colors_called
 from inventory import Sorter, get_finder, get_inventory
 from training_data import PART_ID
@@ -15,6 +17,14 @@ get_camera = open_side_camera = None  # set by main_api, which owns the cameras
 
 class Items(BaseModel):
     items: List[int]
+
+
+class Box(BaseModel):
+    box: Optional[int] = Field(None, ge=1, le=box_labels.MAX_BOX, description="Leave out for the next free one")
+
+
+class Scan(BaseModel):
+    code: str
 
 
 class Correction(BaseModel):
@@ -70,11 +80,13 @@ def stop_sorting():
 def sorting_status():
     sorter = _engine().sorter
     inventory = get_inventory()
+    box = inventory.current_box()
     return {
         "active": sorter is not None,
         "added": sorter.added if sorter else 0,
-        "box_changes": sorter.box_changes[-3:] if sorter else [],
-        "current_box": inventory.current_box(),
+        "current_box": box,
+        "box_full": bool(box and box["count"] >= box["capacity"]),
+        "next_box": inventory.next_box(),
         "checked": inventory.checked_count(),
         "recent": inventory.items(limit=8),
         "finder": {"waiting": get_finder().waiting, "asked": get_finder().asked, "message": get_finder().message},
@@ -93,10 +105,29 @@ def boxes():
     return {"boxes": get_inventory().boxes()}
 
 
-@router.post("/inventory/boxes/close")
-def close_box():
-    """Stop filling the current box, although it is not full, and start another."""
-    return {"next_box": get_inventory().close_box()}
+@router.post("/inventory/boxes/change")
+def change_box(change: Box):
+    """Another box stands under the belt now. Until this is called, bricks are recorded in the old one, even if it is full."""
+    try:
+        box = get_inventory().change_box(change.box)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"box": box, "message": f"Bricks now go into box {box}"}
+
+
+@router.post("/inventory/boxes/scan")
+def scan_box(scan: Scan):
+    """The same, by the barcode on the box."""
+    box = box_labels.box_of(scan.code)
+    if box is None:
+        raise HTTPException(status_code=400, detail="That is not the label of a box")
+    return change_box(Box(box=box))
+
+
+@router.get("/inventory/boxes/labels", response_class=HTMLResponse)
+def labels(first: int = Query(1, ge=1, le=box_labels.MAX_BOX), count: int = Query(10, ge=1, le=200)):
+    """A page to print: a label with number and barcode for each box."""
+    return box_labels.sheet(range(first, min(first + count, box_labels.MAX_BOX + 1)))
 
 
 @router.get("/inventory/items")

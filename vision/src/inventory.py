@@ -1,8 +1,8 @@
 """
 What is in which box.
 
-Bricks of any kind go into the box being filled. When it holds its limit, the next brick
-goes into another box. This records every brick, so that parts can be found again.
+Bricks of any kind go into the box being filled. When it holds its limit, a person puts another
+one under the belt and says so. This records every brick, so that parts can be found again.
 
 A brick is never deleted from the records. Taking it out sets `removed_at`, and correcting
 its part or colour keeps what it was first recorded as in `seen_as` and `seen_color`.
@@ -134,18 +134,26 @@ class Inventory:
         if not db.execute("SELECT 1 FROM parts WHERE id = ?", (part,)).fetchone():
             db.execute("INSERT INTO parts VALUES (?, ?)", (part, self._part_name(part)))
 
+    def _next_box(self, db):
+        """The lowest number that is free: an empty box, or one that was never used. Never the box being filled."""
+        taken = {row["id"] for row in db.execute("""SELECT id FROM boxes WHERE status = 'filling' OR EXISTS
+                                                    (SELECT 1 FROM items WHERE box_id = boxes.id AND removed_at IS NULL)""")}
+        return next(n for n in itertools.count(1) if n not in taken)
+
+    def _fill(self, db, box):
+        """Make this the box being filled. Adds it if it is new."""
+        db.execute("UPDATE boxes SET status = 'closed' WHERE status = 'filling'")
+        if not db.execute("UPDATE boxes SET status = 'filling' WHERE id = ?", (box,)).rowcount:
+            db.execute("INSERT INTO boxes (id, capacity, status) VALUES (?, ?, 'filling')", (box, self.capacity))
+
     def _box_to_fill(self, db):
-        """The box being filled, or else an empty one, or else a new one."""
+        """The box being filled, or else the next free one."""
         row = db.execute("SELECT id FROM boxes WHERE status = 'filling'").fetchone()
         if row:
             return row["id"]
-        row = db.execute("""SELECT id FROM boxes WHERE NOT EXISTS
-                            (SELECT 1 FROM items WHERE box_id = boxes.id AND removed_at IS NULL)
-                            ORDER BY id LIMIT 1""").fetchone()
-        if row:
-            db.execute("UPDATE boxes SET status = 'filling' WHERE id = ?", (row["id"],))
-            return row["id"]
-        return db.execute("INSERT INTO boxes (capacity, status) VALUES (?, 'filling')", (self.capacity,)).lastrowid
+        box = self._next_box(db)
+        self._fill(db, box)
+        return box
 
     def _count(self, db, box):
         return db.execute("SELECT COUNT(*) FROM items WHERE box_id = ? AND removed_at IS NULL", (box,)).fetchone()[0]
@@ -154,9 +162,10 @@ class Inventory:
         """
         Record a brick in the box being filled.
 
+        A full box goes on being filled until `change_box`: only a person knows when another one stands under the belt.
+
         Returns:
-            {'item', 'box', 'box_full', 'next_box'}. When the brick filled its box, `next_box` is
-            the box for the bricks that follow
+            {'item', 'box', 'box_full'}
         """
         with self._change() as db:
             self._add_part(db, part)
@@ -167,21 +176,35 @@ class Inventory:
                               (box, part, part, confidence, bool(unsure), image, _now(), color, color,
                                " ".join(alternatives))).lastrowid
             capacity = db.execute("SELECT capacity FROM boxes WHERE id = ?", (box,)).fetchone()[0]
-            full = self._count(db, box) >= capacity
-            next_box = box
-            if full:
-                db.execute("UPDATE boxes SET status = 'closed' WHERE id = ?", (box,))
-                next_box = self._box_to_fill(db)
-        return {"item": item, "box": box, "box_full": full, "next_box": next_box}
+            return {"item": item, "box": box, "box_full": self._count(db, box) >= capacity}
 
-    def close_box(self):
-        """Stop filling the current box early. Returns the number of the next one."""
+    def change_box(self, box=None):
+        """
+        A person put another box under the belt. The next bricks are recorded in it.
+
+        Saying the same twice does no harm. A box that was changed before it was full can come back.
+
+        Args:
+            box: Its number, or None for `next_box`
+
+        Returns:
+            Its number
+
+        Raises:
+            ValueError: if that box is full
+        """
         with self._change() as db:
-            box = self._box_to_fill(db)
-            if self._count(db, box) == 0:
-                return box  # still empty: keep using it
-            db.execute("UPDATE boxes SET status = 'closed' WHERE id = ?", (box,))
-            return self._box_to_fill(db)
+            box = box or self._next_box(db)
+            row = db.execute("SELECT capacity FROM boxes WHERE id = ?", (box,)).fetchone()
+            if row and self._count(db, box) >= row["capacity"]:
+                raise ValueError(f"Box {box} is full. Use box {self._next_box(db)}")
+            self._fill(db, box)
+        return box
+
+    def next_box(self):
+        """The box to put under the belt when the current one is full."""
+        with self._lock:
+            return self._next_box(self._db)
 
     def current_box(self):
         """{'id', 'count', 'capacity'} of the box being filled, or None before the first brick."""
@@ -385,7 +408,6 @@ class Sorter:
         self.finder = finder
         self.min_confidence = min_confidence
         self.added = 0
-        self.box_changes = []  # [{'full', 'next'}]
 
     def add(self, prediction, jpeg, evidence=None):
         """
@@ -406,9 +428,6 @@ class Sorter:
         if self.finder and evidence and (part == UNKNOWN or confidence < self.min_confidence):
             self.finder.add(result["item"], evidence)
         self.added += 1
-        if result["box_full"]:
-            self.box_changes.append({"full": result["box"], "next": result["next_box"]})
-            logger.info(f"Box {result['box']} is full. The next bricks go into box {result['next_box']}")
         return result
 
 

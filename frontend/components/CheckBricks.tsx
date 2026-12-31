@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from 'react';
 import { API_URL, call, count, field, label, primary, quiet, type Item } from './api';
+import { SCANNER_PAUSE } from './BoxAlert';
 
 /** One doubtful brick after another, with the likeliest names to choose from. */
 export function CheckBricks({ act }: { act: (action: () => Promise<{ message?: string } | void>) => Promise<void> }) {
@@ -53,14 +54,17 @@ export function CheckBricks({ act }: { act: (action: () => Promise<{ message?: s
     }, []).slice(0, 9) : [];
 
     useEffect(() => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
         const press = (e: KeyboardEvent) => {
+            clearTimeout(timer);
             if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.ctrlKey || e.metaKey || e.altKey) return;
             const guess = guesses[Number(e.key) - 1];
-            if (guess) name(guess.part);
+            // A barcode scanner types too, but much faster. Only a key that no other follows at once is an answer
+            if (guess && !e.repeat) timer = setTimeout(() => name(guess.part), SCANNER_PAUSE);
             else if (e.key === "s" && item) setSkipped([...skipped, item.id]);
         };
         window.addEventListener("keydown", press);
-        return () => window.removeEventListener("keydown", press);
+        return () => window.removeEventListener("keydown", press); // the timer goes on: a new picture of the page is no reason to drop an answer
     });
 
     if (!items) return <p className="text-zinc-400">Loading</p>;

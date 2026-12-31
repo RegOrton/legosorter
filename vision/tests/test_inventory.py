@@ -24,35 +24,49 @@ def stock(module, tmp_path):
 
 
 def fill(stock, *parts, **kwargs):
-    return [stock.add(p, **kwargs)["item"] for p in parts]
+    """Add bricks, with somebody who changes every full box at once."""
+    items = []
+    for p in parts:
+        added = stock.add(p, **kwargs)
+        items.append(added["item"])
+        if added["box_full"]:
+            stock.change_box()
+    return items
 
 
 def test_boxes_fill_up_and_hand_over(stock):
-    results = [stock.add("3001") for _ in range(7)]
-    assert [r["box"] for r in results] == [1, 1, 1, 2, 2, 2, 3]
-    assert [r["box_full"] for r in results] == [False, False, True, False, False, True, False]
-    assert results[2]["next_box"] == 2
-    assert [(b["id"], b["count"], b["status"]) for b in stock.boxes()] == [(1, 3, "closed"), (2, 3, "closed"), (3, 1, "filling")]
+    """Bricks go on falling into a full box until a person changes it, so that is where they are recorded."""
+    results = [stock.add("3001") for _ in range(4)]
+    assert [r["box"] for r in results] == [1] * 4 and [r["box_full"] for r in results] == [False, False, True, True]
+    assert stock.next_box() == 2 == stock.change_box() and stock.add("3001")["box"] == 2
+    assert [(b["id"], b["count"], b["status"]) for b in stock.boxes()] == [(1, 4, "closed"), (2, 1, "filling")]
+
+
+def test_any_box_can_be_put_under_the_belt(stock):
+    assert stock.change_box(7) == 7 == stock.change_box(7)  # a label scanned twice
+    fill(stock, "3001", "3001")
+    assert stock.next_box() == 1 == stock.change_box(1)
+    fill(stock, "3001", "3001", "3001")
+    with pytest.raises(ValueError, match="Box 1 is full. Use box 3"):
+        stock.change_box(1)
+    assert stock.current_box()["id"] == 2
+    assert stock.change_box(7) == 7 and stock.add("3001") == {"item": 6, "box": 7, "box_full": True}  # it had room for one
 
 
 def test_records_survive_a_restart(module, stock):
     fill(stock, "3001", "3020")
     again = module.Inventory(stock.path, capacity=3)
-    assert again.add("3001")["box_full"] and again.current_box()["id"] == 2
+    assert again.add("3001")["box_full"] and again.current_box()["count"] == 3
     again.close()
 
 
 def test_a_crash_halfway_changes_nothing(stock, monkeypatch):
     fill(stock, "3001", "3001")
-    real, calls = stock._box_to_fill, []
 
-    def crash_on_handover(db):
-        calls.append(1)
-        if len(calls) == 2:
-            raise RuntimeError("power cut")
-        return real(db)
+    def crash(db, box):
+        raise RuntimeError("power cut")
 
-    monkeypatch.setattr(stock, "_box_to_fill", crash_on_handover)
+    monkeypatch.setattr(stock, "_count", crash)
     with pytest.raises(RuntimeError):
         stock.add("3020")
     monkeypatch.undo()
@@ -64,12 +78,8 @@ def test_an_emptied_box_is_used_again(stock):
     items = fill(stock, *["3001"] * 6)
     stock.add("3001")  # box 3
     assert stock.remove(items[:3]) == 3
-    assert stock.close_box() == 1
+    assert stock.change_box() == 1
     assert stock.add("3020")["box"] == 1
-
-
-def test_closing_an_empty_box_keeps_it(stock):
-    assert stock.close_box() == 1 == stock.close_box()
 
 
 def test_search(stock):
@@ -103,7 +113,7 @@ def test_plan_opens_few_boxes(stock):
 
 def test_plan_prefers_bricks_it_is_sure_about(stock):
     fill(stock, "3001", unsure=True)
-    stock.close_box()
+    stock.change_box()
     [sure] = fill(stock, "3001")
     assert [i["id"] for s in stock.plan({"3001": 1})["boxes"] for i in s["items"]] == [sure]
 
@@ -167,10 +177,10 @@ def test_a_doubtful_colour_is_marked_for_checking(module, stock):
 
 
 def test_several_threads_lose_nothing(stock):
-    threads = [threading.Thread(target=fill, args=(stock, *["3001"] * 20)) for _ in range(5)]
+    threads = [threading.Thread(target=lambda: [stock.add("3001") for _ in range(20)]) for _ in range(5)]
     [t.start() for t in threads]
     [t.join() for t in threads]
-    assert sum(b["count"] for b in stock.boxes()) == 100 and max(b["count"] for b in stock.boxes()) == 3
+    assert [b["count"] for b in stock.boxes()] == [100]
 
 
 def test_back_up_can_be_opened(module, stock):
@@ -224,7 +234,7 @@ def test_every_brick_that_passes_is_recorded_once_in_order(module, stock, engine
     assert engine.stop_sorting() is sorter and sorter.added == 4
     pass_by(engine, 255)
     assert [i["part"] for i in reversed(stock.items())] == ["3001", "3020", "3001", "3020"]
-    assert sorter.box_changes == [{"full": 1, "next": 2}]
+    assert stock.current_box()["count"] == 4 and stock.next_box() == 2
     image = cv2.imdecode(np.frombuffer(stock.image(stock.items()[0]["id"]), np.uint8), cv2.IMREAD_COLOR)
     assert image.shape == (224, 224, 3)  # as large as training wants them
 
@@ -279,6 +289,8 @@ def test_the_api(ctx, sandbox):
         assert client.post("/sorting/stop").status_code == 400
     finally:
         engine.stop()
+    status = client.get("/sorting/status").json()
+    assert (status["current_box"]["id"], status["box_full"], status["next_box"]) == (1, False, 2)
     [part] = client.get("/inventory?q=3001").json()["parts"]
     assert part["count"] == 1 and client.get("/inventory/boxes").json()["boxes"][0]["count"] == 1
     [item] = client.get("/inventory/items").json()["items"]
@@ -319,3 +331,22 @@ def test_a_correction_reaches_the_engine_at_once(sandbox):
     assert client.get("/inventory/items").json()["items"][0]["alternatives"] == ["3001"]
     assert client.post(f"/inventory/items/{item}/correct", json={"part": "3001"}).status_code == 200
     assert set(sandbox.load("inference").get_inference_engine().part_weights) == {"3001"}
+
+
+def test_changing_the_box_by_its_barcode(sandbox):
+    api, labels = sandbox.load("main_api"), sandbox.load("box_labels")
+    client = TestClient(api.app)
+    scan = lambda code: client.post("/inventory/boxes/scan", json={"code": code})
+    stock = sandbox.load("inventory").get_inventory()
+    stock.capacity = 1
+    assert scan(labels.code_of(12)).json() == {"box": 12, "message": "Bricks now go into box 12"}
+    stock.add("3001")
+    status = client.get("/sorting/status").json()
+    assert status["box_full"] and status["next_box"] == 1
+    assert scan(labels.code_of(12)).json()["detail"] == "Box 12 is full. Use box 1"  # the old box is still there
+    assert "label" in scan("5702016").json()["detail"] and stock.current_box()["id"] == 12
+    assert client.post("/inventory/boxes/change", json={"box": 1}).json()["box"] == 1
+    assert not client.get("/sorting/status").json()["box_full"]
+    page = client.get("/inventory/boxes/labels?first=9&count=2").text
+    assert "Box 9<" in page and labels.code_of(10) in page and "Box 11<" not in page
+    assert client.get("/inventory/boxes/labels?count=0").status_code == 422

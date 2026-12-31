@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { BoxLabels, askToNotify } from '@/components/BoxAlert';
 import { BeltEdges } from '@/components/BeltEdges';
 import { CheckBricks } from '@/components/CheckBricks';
 import { PickList } from '@/components/PickList';
@@ -182,7 +183,6 @@ function Teach({ steps, act, now }: { steps: Record<string, Step>; act: Act; now
 
 function Sort({ step, act }: { step: Step; act: Act }) {
     const [sorting, setSorting] = useState<Sorting | null>(null);
-    const [swapped, setSwapped] = useState<number | null>(null);
     useEffect(() => {
         const load = () => call('/sorting/status').then(setSorting).catch(() => setSorting(null));
         const first = setTimeout(load, 0);
@@ -193,21 +193,14 @@ function Sort({ step, act }: { step: Step; act: Act }) {
         };
     }, []);
     const box = sorting?.current_box;
-    const change = sorting?.active ? sorting.box_changes.at(-1) : undefined;
 
     return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <div className="space-y-5">
                 <p className="text-zinc-300">{step.detail}</p>
-                {change && change.full !== swapped && (
-                    <div role="alert" className="bg-amber-400 text-zinc-950 rounded-lg p-5">
-                        <p className="text-xl font-bold">Box {change.full} is full. Put box {change.next} under the belt.</p>
-                        <button className="mt-3 bg-zinc-950 text-white px-4 py-2 rounded-lg text-sm font-bold" onClick={() => setSwapped(change.full)}>It is there</button>
-                    </div>
-                )}
                 {step.state !== "blocked" && (
                     <button
-                        onClick={() => { setSwapped(null); act(() => call(sorting?.active ? '/sorting/stop' : '/sorting/start', 'POST')); }}
+                        onClick={() => { if (!sorting?.active) askToNotify(); act(() => call(sorting?.active ? '/sorting/stop' : '/sorting/start', 'POST')); }}
                         className={`${sorting?.active ? 'bg-red-600 hover:bg-red-500' : 'bg-emerald-700 hover:bg-emerald-600'} text-white w-full py-4 rounded-lg text-lg font-bold`}
                     >
                         {sorting?.active ? 'Stop sorting' : 'Start sorting'}
@@ -217,10 +210,11 @@ function Sort({ step, act }: { step: Step; act: Act }) {
                     <div>
                         <div className="flex justify-between mb-2"><span className="font-bold">Box {box.id}</span><span>{box.count} of {box.capacity}</span></div>
                         <div className="h-4 bg-zinc-800 rounded overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${Math.min(box.count / box.capacity, 1) * 100}%` }} /></div>
-                        <button className={`${quiet} mt-3`} onClick={() => act(() => call('/inventory/boxes/close', 'POST'))}>Start another box now</button>
+                        {!sorting.box_full && <button className={`${quiet} mt-3`} onClick={() => act(() => call('/inventory/boxes/change', 'POST', { box: sorting.next_box }))}>Change to box {sorting.next_box} now</button>}
                     </div>
                 )}
                 {sorting?.error && <p className="text-amber-300 text-sm">Problem while sorting: {sorting.error}</p>}
+                <BoxLabels />
             </div>
             <div>
                 {step.state !== "blocked" && <img src={`${API_URL}/video/stream`} alt="What the camera sees" className="w-full rounded-lg border border-zinc-800 bg-zinc-950" />}

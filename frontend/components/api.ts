@@ -8,8 +8,9 @@ export type Sorting = {
     active: boolean;
     added: number;
     checked: number;
-    box_changes: { full: number; next: number }[];
     current_box: Box | null;
+    box_full: boolean;
+    next_box: number;
     recent: Item[];
     finder: { waiting: number; asked: number; message: string | null };
     error: string | null;

@@ -108,7 +108,7 @@ docker-compose down
 
 1. **Set up**: camera, empty belt, edges of the belt (drag four lines on the picture), seams of the belt, measuring with three bricks. Measuring waits for edges and seams, because a seam would be measured as a brick
 2. **Teach**: choose the parts (24 common ones, or 100 with special bricks), download pictures, train
-3. **Sort**: start and stop, which box to put under the belt, the latest bricks
+3. **Sort**: start and stop, the latest bricks, barcodes for the boxes. When a box is full, every page says so
 4. **Check**: one doubtful brick after another. Press 1 to 9 for the right part, S to skip; every answer can be undone
 5. **Find**: a list of parts, and the fewest boxes to open for it
 
@@ -177,7 +177,10 @@ curl -X POST "http://localhost:8000/inventory/plan" -H "Content-Type: applicatio
 ```
 
 - Records are in `vision/output/inventory.db` (SQLite), with a copy in `inventory_backup.db` made whenever sorting stops.
-- Bricks go into the box being filled. At `box_capacity` bricks (setting, 30) the next brick goes into an empty box, or a new one. Nothing moves the boxes yet: the page says which one to put under the belt.
+- Bricks go into the box being filled. At `box_capacity` bricks (setting, 30) it is full. Nothing moves the boxes yet, and nothing stops the belt: a person must put another box there.
+- **Full box** (`BoxAlert.tsx`, on every page): four notes, again every 15 seconds, a browser notification and a bar at the bottom, until somebody presses "Box changed" or scans the new box. Until then bricks are recorded in the old box, because that is where they fall. A brick is recorded in view of the camera or as it leaves it, so before it falls: change boxes while none is on its way. Browsers only play sound after a click or key on the page.
+- **Barcodes** (`box_labels.py`): Sort > Barcodes for the boxes, or `http://localhost:8000/inventory/boxes/labels?first=1&count=10`, prints labels (EAN-8: a 2, the number of the box in six digits, a check digit). Any USB scanner that types like a keyboard works, with the app's window in front. Tested with imitated typing and OpenCV's reader, not with a real scanner. Any box with room can be scanned, in any order; a full one is refused.
+- Without the page: `POST /inventory/boxes/change` with `{"box": 4}`, or `POST /inventory/boxes/scan` with `{"code": "20000042"}`. `/sorting/status` has `box_full` and `next_box`.
 - Every brick that is counted is recorded, because it falls into the box either way. Below `min_confidence` (setting, 0.8), or if it could not be classified, it is marked unsure, to be checked by its picture. The Inventory page offers the likeliest alternatives as buttons.
 - `plan` opens as few boxes as it can. Box 1 counts as nearest.
 - Rows are never deleted: taking a brick out sets `removed_at`, correcting it keeps the first guess in `seen_as`.
@@ -400,6 +403,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`get_belt_videos.py`** - Downloads videos of LEGO bricks on a real belt and crops the bricks for training
 - **`inventory.py`** - Which brick is in which box: filling boxes, search, picking plans, corrections
 - **`workflow.py`** - The state of every step and what to do next, for the start page; downloads in the background
+- **`box_labels.py`** - Barcode labels for the boxes: making, printing and reading back their numbers
 - **`inventory_api.py`** - HTTP endpoints for sorting and the inventory
 - **`photo_capture.py`** - Saves labelled photos of bricks passing the camera, for training and testing
 - **`settings_manager.py`** - Persistent settings storage (dataset, epochs, batch_size, camera_type) saved to JSON
@@ -437,7 +441,7 @@ curl -X POST "http://localhost:8000/inference/mode?mode=manual"
 - **`settings/page.tsx`** - Settings page for configuring dataset, training parameters, camera source, and video file upload
 - **`layout.tsx`** - Root layout
 - **`globals.css`** - Tailwind CSS styles
-- **`../components/`** - Shared parts: `api.ts` (calls and types), `BeltEdges.tsx`, `CheckBricks.tsx`, `PickList.tsx`, `Header.tsx`
+- **`../components/`** - Shared parts: `api.ts` (calls and types), `BeltEdges.tsx`, `BoxAlert.tsx`, `CheckBricks.tsx`, `PickList.tsx`, `Header.tsx`
 
 ### Data Directories
 

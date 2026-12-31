@@ -75,7 +75,6 @@ export default function InventoryPage() {
     const total = parts.reduce((n, p) => n + p.count, 0);
     const unsure = parts.reduce((n, p) => n + p.unsure, 0);
     const box = sorting?.current_box;
-    const change = sorting?.box_changes.at(-1);
 
     return (
         <main className="min-h-screen bg-zinc-950 text-zinc-50 p-6">
@@ -118,10 +117,9 @@ export default function InventoryPage() {
                                 <div className="h-3 bg-zinc-800 rounded-full overflow-hidden mb-4">
                                     <div className="h-full bg-emerald-500" style={{ width: `${Math.min(box.count / box.capacity, 1) * 100}%` }} />
                                 </div>
-                                <button className={quiet} onClick={() => act(() => call('/inventory/boxes/close', 'POST'))}>Start another box</button>
+                                {!sorting.box_full && <button className={quiet} onClick={() => act(() => call('/inventory/boxes/change', 'POST', { box: sorting.next_box }))}>Change to box {sorting.next_box} now</button>}
                             </>
                         )}
-                        {change && <p className="mt-4 text-sm text-amber-300">Box {change.full} is full. Put box {change.next} under the belt.</p>}
                     </section>
 
                     <section className={card}>

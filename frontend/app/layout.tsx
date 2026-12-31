@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { BoxAlert } from "@/components/BoxAlert";
 import { Header } from "@/components/Header";
 
 const geistSans = Geist({
@@ -31,6 +32,7 @@ export default function RootLayout({
         <div className="flex min-h-screen flex-col">
           <Header />
           {children}
+          <BoxAlert />
         </div>
       </body>
     </html>

@@ -186,7 +186,11 @@ def teach_steps(engine, training, settings, info):
 
 def sort_steps(engine, inventory):
     ready = engine.state.is_calibrated and engine.reference_db is not None
-    if engine.sorter:
+    box = inventory.current_box()
+    if box and box["count"] >= box["capacity"] and (ready or engine.sorter):
+        yield step("sort", RUNNING if engine.sorter else TODO,
+                   f"Box {box['id']} is full. Put box {inventory.next_box()} under the belt")
+    elif engine.sorter:
         yield step("sort", RUNNING, f"{bricks(engine.sorter.added)} recorded")
     else:
         count = sum(box["count"] for box in inventory.boxes())
