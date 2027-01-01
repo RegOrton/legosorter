@@ -2,11 +2,24 @@
 
 Last updated 1 January 2027, after the [manufacture review](DFM.md).
 
+## Stop: do not print anything yet
+
+Photos of the real conveyor, seen on 1 January 2027, show that **the one in `cad/` is drawn wrong**. The drawing has a flat side plate along each side, the full length. The real one has:
+
+- grey brackets at each end only, which stand out from the sides
+- a shallow aluminium rail between them, set further in
+- small feet under the rail, and the motor underneath
+- a toothed drive belt on the outside of one end
+
+The hopper, strips, guards, stands, end lip and camera cradle all hook onto or rest against that side plate, so **none of them can be trusted to fit**. They need redrawing around a measured conveyor. The feed simulation is less affected, because it depends mostly on the belts, hopper and guard surfaces.
+
+The photos are of the AliExpress listings in [BOM.md](BOM.md). The Amazon one has nearly the same description and is probably the same, but its photos have not been seen.
+
 ## Where things stand
 
 | Item | State |
 |---|---|
-| Mechanical design | Finished on screen to suit the vision software, and exported |
+| Mechanical design | Suits the vision software, but **needs redrawing to fit the real conveyor** |
 | Feed simulation | Rerun for the new layout, see [SIMULATION.md](SIMULATION.md) |
 | Bin-fill simulation | Not rerun. The bin and end lip did not change |
 | Vision software | Tracks several moving bricks, on its own branch. Not merged with this one |

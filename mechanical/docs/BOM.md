@@ -26,18 +26,21 @@ Listings were found in search results on 26 December 2026 and 1 January 2027. Th
 
 **No longer needed:** the gooseneck webcam (B0DKXKN8LK), which would not hold still enough, and the pre-numbered barcode labels (B0783HVBB1), which the software does not use. The G-clamps are gone too.
 
-### Cheaper conveyors
+### AliExpress prices
 
-Seen in search results on 1 January 2027. AliExpress pages could not be opened, so there are no direct links.
+Read from the listings on 1 January 2027, set to UK delivery. Prices include VAT.
 
-| Search AliExpress for | Price seen | Note |
-|---|---|---|
-| 10x50CM DIY Elevator Model Friction Experimental Device Mini Electric Desktop Conveyor Belt 0-116RPM White | $61 to $68 | Looks like the same conveyor. Only 1 sold |
-| 10x30cm 10x40cm 10x50cm Desktop Conveyor Belt Adjustable Speed | From $40.45 | Probably the 30 cm price |
+| Conveyor, 10 x 50 cm | Price | Postage | Total | Delivery | Note |
+|---|---|---|---|---|---|
+| [1005009250468282](https://www.aliexpress.com/item/1005009250468282.html) | £43.29 | £46.44 | **£89.73** | 22 Jan to 17 Feb | White belt, 80 mm wide. 500 x 100 x 70 mm |
+| The same, two in one order | £86.58 | £77.40 | **£163.98** | 22 Jan to 17 Feb | £82 each |
+| [1005012276631594](https://www.aliexpress.com/item/1005012276631594.html) | £47.19 | £47.78 | £94.97 | 9 to 17 Jan | White belt |
+| [1005012767459426](https://www.aliexpress.com/item/1005012767459426.html) | £44.89 | £47.62 | £92.51 | 17 Mar | White belt |
+| [1005013853996444](https://www.aliexpress.com/item/1005013853996444.html) | £54.59 | £28.97 | £83.56 | 9 to 17 Jan | **Black belt**, which would hide dark bricks |
 
-- UK VAT is normally added at checkout on orders up to £135. Order one at a time to stay under that.
-- Postage was not seen, and returns would be harder.
-- Lookalikes are listed as 70 mm or 73 mm high. Ask the seller, and do not mix them unless they measure the same.
+- Photos show a two-pin plug, so an adapter or a UK 12 V supply is needed.
+- USB relay, one channel, LCUS-1: [1005010313807266](https://www.aliexpress.com/item/1005010313807266.html), £2.64 each with free postage. Three are needed.
+- No match was found there for the manual-focus webcam or the rigid light bar. Buy the emergency stop and mains lead from a UK seller.
 
 ### What to check on the conveyor
 

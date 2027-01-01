@@ -6,6 +6,8 @@ The machine that feeds loose LEGO bricks past the camera and into numbered bins.
 
 **Status: designed and simulated. Nothing has been built, bought or measured.** Last updated 1 January 2027.
 
+**Do not print these parts yet.** The conveyor is drawn wrong, so they may not fit the real one. See [docs/OPEN_ITEMS.md](docs/OPEN_ITEMS.md).
+
 New here, or back after a break? Read [docs/OPEN_ITEMS.md](docs/OPEN_ITEMS.md) first. It says what to do next.
 
 ## What it does
