@@ -1,0 +1,22 @@
+partdown 3
+part "75 mm G-clamp" {
+  material "1018 steel"
+  color "#3f6f9f"
+  bought
+  designation "75 mm (3 inch) G-clamp"
+  // rough: a common small G-clamp. Only its opening and throat matter here.
+  param grip = 22 mm in 5..70 mm "Thickness held"
+  // The frame passes under the side plate. Its fixed jaw presses the plate's inside.
+  sketch frame_plan on yz(-6 mm) { outline = stroke([[7 mm, 7 mm], [7 mm, -50 mm], [-76 mm, -50 mm], [-76 mm, 5 mm]], width: 10 mm) }
+  body = extrude(frame_plan, 12 mm)
+  sketch jaw_plan on yz(-6 mm) { nub = rect(2.5 mm, 14 mm, center: [1.25 mm, 0]) }
+  nub = extrude(jaw_plan, 12 mm)
+  sketch screw_plan on xz(grip + 5 mm) { rod = circle(d: 10 mm) }
+  rod = extrude(screw_plan, 70 mm)
+  sketch pad_plan on xz(grip) { pad = circle(d: 16 mm) }
+  pad = extrude(pad_plan, 5.5 mm)
+  sketch bar_plan on yz(-22 mm) { bar = circle(d: 6 mm, center: [-grip - 69 mm, 0]) }
+  bar = extrude(bar_plan, 44 mm)
+  color rod + pad + bar "#a9adb1"
+  frame jaw = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

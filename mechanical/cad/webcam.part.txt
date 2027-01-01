@@ -1,39 +1,26 @@
 partdown 3
-part "Webcam on a gooseneck" {
+part "Webcam" {
   material "ABS"
   color "#2b2d30"
   bought
-  designation "1080p USB webcam on a flexible gooseneck with a spring clamp"
-  // rough: a common clamp-on webcam. The clamp, neck and head sizes are guesses.
-  param grip = 4 mm in 2..20 mm "Ledge thickness"
-  param rise = 105 mm in 40..200 mm "Height of the lens above the ledge"
-  param reach = 80 mm in 50..200 mm "Reach over the belt"
+  designation "1080p USB webcam, manual focus, about 65 degree view"
+  // rough: the head and the folded clip are guesses. Only the view angle and the manual focus come from listings.
+  param wide = 94 mm in 50..115 mm "Width"
+  param base = 35 mm in 20..45 mm "Lens height above its base"
 
-  // The clamp bites the ledge's edge from both sides.
-  sketch jaw_plan on yz(-14 mm) {
-    top_jaw = rect(46 mm, 8 mm, center: [8 mm, 4 mm], corner: 2 mm)
-    back = rect(10 mm, grip + 34 mm, center: [26 mm, 8 mm - (grip + 34 mm) / 2], corner: 2 mm)
-    low_jaw = rect(40 mm, 8 mm, center: [11 mm, -grip - 18 mm], corner: 2 mm)
-    jaws = top_jaw + back + low_jaw
-  }
-  jaws = extrude(jaw_plan, 28 mm)
-  sketch screw_plan on xy(-grip - 16 mm) { rod = circle(d: 8 mm, center: [0, 2 mm]) }
-  rod = extrude(screw_plan, 15 mm)
-  sketch pad_plan on xy(-grip - 4 mm) { pad = circle(d: 18 mm, center: [0, 2 mm]) }
-  pad = extrude(pad_plan, 4 mm)
-  sketch knob_plan on xy(-grip - 21 mm) { knob = spin(circle(d: 9 mm, center: [8 mm, 0]), count: 5) + circle(d: 18 mm) }
-  knob = extrude(knob_plan, 10 mm, down: true)
-
-  // The neck bends by hand and stays put.
-  neck = tube(along: spline([[0, 18 mm, 4 mm], [0, 26 mm, rise * 0.55], [0, 10 mm, rise + 40 mm], [0, -reach * 0.5, rise + 72 mm], [0, -reach, rise + 48 mm], [0, -reach, rise + 22 mm]]), d: 9 mm)
-  color neck "#5a5e63"
-
-  // The camera head looks straight down.
-  sketch head_plan on xy(rise + 2 mm) { head = circle(d: 52 mm, center: [0, -reach]) }
-  head = extrude(head_plan, 24 mm)
-  soft = fillet(edges(head.end, head.sides), 6 mm)
-  sketch lens_plan on xy(rise) { lens = circle(d: 20 mm, center: [0, -reach]) }
-  lens = extrude(lens_plan, 3 mm)
-  color lens.start "#6f8fb0"
-  frame bench = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  // The head. Its lens looks along z, and its base is toward +y.
+  sketch head_plan on xy(-34 mm) { head = rect(wide, 32 mm, corner: 9 mm) }
+  head = extrude(head_plan, 31 mm)
+  soft = fillet(edges(head.start + head.end, head.sides), 3 mm)
+  sketch lens_plan on xy(-4 mm) { lens = circle(d: 24 mm) }
+  lens = extrude(lens_plan, 4 mm)
+  glass = fillet(edges(lens.end, lens.sides), 1.5 mm)
+  sketch iris_plan on lens.end { iris = circle(d: 13 mm) }
+  iris = extrude(iris_plan, 0.3 mm)
+  color iris "#6f8fb0"
+  // The monitor clip, folded flat under the head.
+  sketch clip_plan on xz(-base) { clip = rect(40 mm, 28 mm, center: [0, -18 mm], corner: 4 mm) }
+  clip = extrude(clip_plan, base - 15 mm)
+  color clip "#3c3f44"
+  frame lens_front = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
 }

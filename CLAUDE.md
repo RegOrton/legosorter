@@ -557,14 +557,14 @@ The physical feeder: hopper, slow belt, fast belt, webcam, then numbered bins. D
 
 - [mechanical/docs/OPEN_ITEMS.md](./mechanical/docs/OPEN_ITEMS.md) - current status, open decisions and next steps. Keep it up to date.
 - [mechanical/docs/DECISIONS.md](./mechanical/docs/DECISIONS.md) - what was tried and dropped, and why
-- [mechanical/docs/INTEGRATION.md](./mechanical/docs/INTEGRATION.md) - control rules, and where the machine conflicts with the vision code and the PRD
+- [mechanical/docs/INTEGRATION.md](./mechanical/docs/INTEGRATION.md) - what the software must do for the machine, control rules, and how the machine meets the software's needs
 
 Things to remember:
 - Bins hold random bricks, so bricks need spreading out, not single file.
 - Conveyors are bought, never printed. Keep the design simple, with no shrouding.
-- The feeder moves several bricks at once, some overlapping. The current AUTO mode expects one still, centred brick.
-- [PRD.md](./PRD.md) version 1.2 is the current spec: 80 bricks per box (limit 100), a PC with USB relays, no diverter and no gantry. Other docs that still say 30 bricks, Raspberry Pi, servo or gantry are out of date.
-- The machine still lacks the emergency stop that the PRD requires (FR-HW-04).
+- The feeder moves several bricks at once, some overlapping. The camera looks across the fast belt from 60 degrees up, after the drop. The list of what the software must still do is at the top of INTEGRATION.md.
+- [PRD.md](./PRD.md) version 1.3 is the current spec: 80 bricks per box (limit 100), a PC with USB relays, no diverter and no gantry. Other docs that still say 30 bricks, Raspberry Pi, servo or gantry are out of date.
+- The emergency stop (FR-HW-04) is designed but untested. The on-screen stop and all belt control are not written.
 - `mechanical/cad/` is the source. After changing it, export the STEP, STL and 3MF files again.
 
 ## References

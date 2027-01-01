@@ -2,9 +2,9 @@
 
 | **Project Name** | Lego Sorter (Chaotic Storage System) |
 | :--- | :--- |
-| **Version** | 1.2 |
+| **Version** | 1.3 |
 | **Status** | DRAFT |
-| **Date** | 2026-12-26 |
+| **Date** | 2027-01-01 |
 | **Owner** | Reg |
 
 ---
@@ -24,7 +24,15 @@ The machine's design, and the reasons behind it, are in [mechanical/README.md](.
 | Moving boxes | Stepper gantry or carousel | Bin belt or by hand | Simpler machine. |
 | Retrieval | Delivered to a collection point | The system says which box, a person fetches it | Follows from removing the gantry. |
 | Imaging | Enclosed, with LED lighting | Open, with a fixed lamp and a light belt | Simpler machine. |
-| Emergency stop | Required | **Still required** | Safety. The current design does not have one yet. |
+| Emergency stop | Required | **Still required** | Safety. |
+
+### 1.2 What changed in version 1.3
+| Area | Version 1.2 | Version 1.3 | Why |
+| :--- | :--- | :--- | :--- |
+| Camera | Over the drop, looking down | Downstream, 60 degrees up, looking across the belt | The tracking software needs bricks to enter from the side of the picture. |
+| Stopping the slow belt | When a brick lands | When a brick enters the picture | The camera no longer sees the drop. |
+| Jam detection | Blocked drop | Brick stuck in the picture, or none arriving | The same. |
+| Emergency stop | Missing from the design | Designed, not yet bought or tested | Closes the gap in version 1.2. |
 
 ## 2. Problem Statement
 Managing a large LEGO collection by part type requires:
@@ -58,13 +66,14 @@ Managing a large LEGO collection by part type requires:
 
 ### 5.1 Ingestion & Vision System (The Eyes)
 -   **FR-VIS-01 (Separation):** The hardware MUST spread bulk bricks out so that no more than 20% overlap another brick when seen from above. Single file is not required.
+    -   *Gap:* In simulation, 20 to 24% overlap when the camera meters the feed, and 11 to 18% on a timer at half the speed.
     -   *Input limit:* Parts up to a 2x8 brick. Parts wider than two studs are removed by hand first.
--   **FR-VIS-02 (Detailed Imaging):** The Vision System MUST capture images of each brick from above while it moves on the belt (about 76mm/s).
+-   **FR-VIS-02 (Detailed Imaging):** The Vision System MUST capture images of each brick while it moves on the belt (about 76mm/s), from a fixed camera 55 to 65 degrees above the belt, looking across it. The picture MUST be at least 1280 x 720.
 -   **FR-VIS-03 (Classification):** The ML Model MUST output `PartID`, `ColorID`, and `ConfidenceScore`.
     -   *Constraint:* If Confidence < 80%, the brick is stored as normal and flagged for manual review. There is no reject path.
 -   **FR-VIS-04 (Latency):** Image processing and inference MUST complete within 500ms per brick, and keep up with several bricks in view at once.
 -   **FR-VIS-05 (Multiple Bricks):** The Vision System MUST detect every brick in view, including touching ones, and follow each one from frame to frame so that it is counted once.
--   **FR-VIS-06 (Landing Signal):** The Vision System MUST signal the slow belt to stop within 200ms of a brick landing on the fast belt. This does not have to wait for classification.
+-   **FR-VIS-06 (Feed Signal):** The Vision System MUST signal the slow belt to stop within 200ms of a brick entering the picture. This does not have to wait for classification.
 -   **FR-VIS-07 (Overlap Flag):** If bricks overlap so much that they cannot be told apart, the current box MUST be marked `NEEDS_RECOUNT`.
 
 ### 5.2 Core Logic & Database (The Brain)
@@ -82,9 +91,9 @@ Managing a large LEGO collection by part type requires:
     -   **Slow belt:** Bought 12V conveyor. The software starts and stops it to meter bricks.
     -   **Fast belt:** Bought 12V conveyor. Runs at a constant speed while feeding.
     -   **Box swap:** A third bought conveyor that moves the next box into place, or a prompt for the user to swap boxes by hand. *Open decision.*
--   **FR-HW-03 (Jam Detection):** If the drop stays blocked for 5 seconds, the system MUST stop the slow belt and alert the user.
+-   **FR-HW-03 (Jam Detection):** If a brick stays still in the picture for 5 seconds, or no brick arrives for 30 seconds while feeding, the system MUST stop the belts and alert the user. Both times are starting values to be tuned.
 -   **FR-HW-04 (Safety):** Emergency Stop (physical button) and Software Stop (UI button) MUST each immediately cut power to **all** motors. The Emergency Stop MUST work without the software, and the motors MUST NOT restart by themselves when it is released.
-    -   *Gap:* The current design has no Emergency Stop, and no relay on the fast belt, so neither stop meets this yet.
+    -   *Status:* The design has a no-volt-release switch ahead of all three belts, and a relay on each. The switch is untested, and the Software Stop is not written.
 
 ### 5.4 User Interface (The Face)
 -   **FR-UI-01 (Technology):** **Next.js** application running on the local network (the PC's IP address).
@@ -102,11 +111,13 @@ Managing a large LEGO collection by part type requires:
 | Risk | Severity | Mitigation |
 | :--- | :--- | :--- |
 | Lighting changes affect recognition accuracy. | High | Use a fixed lamp, a fixed camera and a white belt. Recalibrate the background at the start of each run. Add a hood only if tests show it is needed. |
-| The current vision code expects one still, centered brick, but the feeder shows several moving ones. | High | Test on photos and video of real bricks before buying the belts. Build detection and tracking of several bricks (FR-VIS-05). |
-| Bricks overlap under the camera (about 1 in 6 in simulation). | High | Pause the slow belt after each drop, and flag the box for a recount (FR-VIS-07). |
+| The vision code now tracks several moving bricks, but has not been tried with this camera, light or belt. | High | Test on video from the chosen webcam and one belt before buying the rest. |
+| The camera moves after calibration. | High | Rigid clamped arm. Recalibrate after any knock. |
+| Round pieces roll off the belt after they are logged. | Medium | Measure it on the real belt. Add short strips after the picture if needed. |
+| Bricks overlap under the camera (about 1 in 5 in simulation). | High | Pause the slow belt after each drop, and flag the box for a recount (FR-VIS-07). |
 | Real bricks feed worse than the simulation. | High | Print the hopper and test it on one belt before building the rest. |
 | Similar parts (e.g., 1x2 vs 1x3 plate) are misidentified. | Medium | Use reference object for scale or measure pixel length of the bounding box. |
-| Bricks jam in the hopper or at the drop. | Medium | Detect a blocked drop with the camera, stop and alert (FR-HW-03). |
+| Bricks jam in the hopper or at the drop. | Medium | Stop and alert when bricks stop arriving (FR-HW-03). |
 | Fingers, hair or sleeves caught at the belt ends. | Medium | Low-voltage motors, Emergency Stop (FR-HW-04), and a warning on the machine. |
 | Database corruption. | Low | Use Write-Ahead Logging (WAL) mode in SQLite; frequent backups. |
 

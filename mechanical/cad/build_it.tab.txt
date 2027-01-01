@@ -1,8 +1,8 @@
 {
  "title": "Build it",
- "about": "Print five shapes, tape them onto three bought belts",
+ "about": "Print six shapes, tape and clamp them onto three bought belts",
  "show": "build",
- "format": "4.159",
+ "format": "4.163",
  "buy": [
   {
    "name": "{material} filament, warm white and orange",
@@ -10,6 +10,7 @@
     "hopper.part",
     "strip.part",
     "drop_guard.part",
+    "camera_arm.part",
     "riser.part",
     "end_lip.part"
    ],
@@ -21,39 +22,52 @@
   {
    "name": "Double-sided foam tape, 2 mm thick, about 15 mm wide, 5 m",
    "count": 1,
-   "note": "Holds the hopper, strips, guards, lip, stands and relays. There are no screws."
+   "note": "Holds the hopper, strips, guards, lip, stands, relays and light bar. There are no screws."
   },
   {
-   "name": "Two-core wire, 0.5 mm², 2 m",
+   "name": "Two-core wire, 0.5 mm², 3 m",
    "count": 1,
-   "note": "Runs from the slow belt's and the bin belt's motor wires to their relays."
+   "note": "Runs from each belt's motor wires to its relay."
   },
   {
    "name": "USB cables for the relays",
-   "count": 2,
+   "count": 3,
    "note": "Usually the square printer kind. Check your relay's socket."
   },
   {
-   "name": "Desk lamp, white light",
+   "name": "USB hub, 4 ports or more, with its own power supply",
    "count": 1,
-   "note": "Any lamp that you have. A clip-on one can grip the front guard's ledge."
+   "note": "For the relays and light bar. Plug the webcam straight into the PC."
   },
   {
-   "name": "More bins and barcode stickers",
+   "name": "1/4 inch bolt, 25 mm long, with a washer",
    "count": 1,
-   "note": "One bin and sticker for every 100 bricks. The design counts two of each. Takeaway tubs up to 75 mm tall also fit under the lip, but a 650 ml one overflowed at 100 bricks in a simulation."
+   "note": "Only if your webcam has a tripod thread."
+  },
+  {
+   "name": "Cable ties, 300 mm",
+   "count": 6,
+   "note": "Hold the webcam and the light bar to the arm."
+  },
+  {
+   "name": "More bins and barcode labels",
+   "count": 1,
+   "note": "One bin and label for every 80 bricks. The design counts two of each. Print the labels from the sorter program."
   }
  ],
  "tools": [
   "Ruler",
   "Scissors",
-  "Wire strippers and a small screwdriver"
+  "Wire strippers and a small screwdriver",
+  "Printer for the labels"
  ],
  "inputs": [
   "main.belt = 73 mm",
+  "main.view = 270 mm",
   "hopper.plate_drop = 4 mm",
   "strip.plate_drop = 4 mm",
   "drop_guard.plate_drop = 4 mm",
+  "camera_arm.plate_drop = 4 mm",
   "bin.width <= 102 mm",
   "60 mm <= bin.high <= 76 mm"
  ],
@@ -65,7 +79,7 @@
  "before": [
   {
    "title": "Measure a conveyor and a bin first",
-   "note": "The sizes here come from shop listings, so check yours before you print anything.\nOutside width: the hopper, strips and guards suit {hopper.saddle - 6 mm as length} to {hopper.saddle - 2 mm as length}.\nBelt width: at least 79 mm.\nBelt height above its base: {main.belt as length} here. The stands follow it.\nStep from the belt's top down to the side plate's top: {hopper.plate_drop as length} here. If yours differs, set Side plate top in the hopper, the strip and the guard.\nEnds: the side plates should end level with the belt, because the lip tapes onto them.\nBin: {bin.length as length} deep, {bin.width as length} wide and {bin.high as length} high here. The stands follow its height."
+   "note": "The sizes here come from shop listings, so check yours before you print anything.\nOutside width: the hopper, strips and guards suit {hopper.saddle - 6 mm as length} to {hopper.saddle - 2 mm as length}.\nBelt width: at least 79 mm.\nBelt height above its base: {main.belt as length} here. The stands follow it.\nStep from the belt's top down to the side plate's top: {hopper.plate_drop as length} here. If yours differs, set Side plate top in the hopper, the strip, the guard and the camera arm.\nEnds: the side plates should end level with the belt, because the lip tapes onto them.\nBin: {bin.length as length} deep, {bin.width as length} wide and {bin.high as length} high here. The stands follow its height.\nUnder the belt: check that a G-clamp can reach up inside the fast belt's side plate without touching the belt."
   }
  ],
  "steps": [
@@ -129,7 +143,7 @@
   },
   {
    "title": "Hook the guards and strips on",
-   "note": "Tape the inside of each skirt as before.\nHook each piece over a side plate, with its feet resting on the plate.\nThe two tall guards go right at the drop. Two strips go before them on the slow belt, and two after them on the fast one.",
+   "note": "Tape the inside of each skirt as before.\nHook each piece over a side plate, with its feet resting on the plate.\nThe two strips go on the slow belt. The two tall guards are a left and right pair. They go on the fast belt, right at the drop, with the ends that narrow the lane toward the camera.\nLeave the rest of the fast belt bare. Anything tall beside it would hide bricks from the camera.",
    "moves": [
     {
      "add": "slow_strip_back",
@@ -150,16 +164,6 @@
      "add": "guard_front",
      "on": "fast_belt",
      "from": "+z"
-    },
-    {
-     "add": "fast_strip_back",
-     "on": "fast_belt",
-     "from": "+z"
-    },
-    {
-     "add": "fast_strip_front",
-     "on": "fast_belt",
-     "from": "+z"
     }
    ]
   },
@@ -175,12 +179,33 @@
    ]
   },
   {
-   "title": "Clip the webcam to the back guard",
-   "note": "Let its clamp bite the ledge on the back guard.\nBend the neck until the lens looks straight down at the drop, about 20 cm above the fast belt.\nFocus it by turning the lens. The picture should show the whole width between the guards.",
+   "title": "Clamp the camera arm to the fast belt",
+   "note": "Put foam tape on the arm's flat pad and rest its ledge on the front side plate. Its middle sits {camera_arm.xmin + 18 mm - fast_belt.xmin as length} from the end under the slow belt.\nClamp the pad to the plate from below. The clamp must not touch the belt.\nThe camera must never shift after it is calibrated, so push the arm and check that it does not rock.",
+   "moves": [
+    {
+     "add": "camera_arm",
+     "on": "fast_belt",
+     "from": "-y"
+    },
+    {
+     "add": "clamp",
+     "on": "camera_arm",
+     "from": "-z"
+    }
+   ]
+  },
+  {
+   "title": "Fix the webcam and the light",
+   "note": "Set the webcam on the tilted shelf, the right way up, with its lens toward the belt.\nBolt it through the slot, or pull cable ties tight through the four small holes.\nTape the light bar under the arm's tip, facing down, and add two cable ties.\nFocus by turning the lens, on a brick lying on the belt.\nBoth edges of the belt should show. Slide the webcam along its shelf until about 16 cm of belt fills the picture's width.",
    "moves": [
     {
      "add": "webcam",
-     "on": "guard_back",
+     "on": "camera_arm",
+     "from": "+x"
+    },
+    {
+     "add": "light_bar",
+     "on": "camera_arm",
      "from": "+y"
     }
    ]
@@ -203,15 +228,15 @@
   },
   {
    "title": "Label the bins and line them up",
-   "note": "Stick a barcode on each scooped front.\nSet one bin under the lip and the next behind it, touching, with both fronts toward you.\nKeep them in number order. Then the program knows which is next, with nothing to scan.\nThe place in front stays empty for the first full bin.",
+   "note": "Print the labels from the sorter program at 70%, not 100%. At full size they are taller than the bin's low front.\nStick one on each scooped front.\nSet one bin under the lip and the next behind it, touching, with both fronts toward you.\nKeep them in number order, and scan the first one.\nThe place in front stays empty for the first full bin.",
    "moves": [
     {
-     "add": "label[0]",
+     "add": "label",
      "on": "bin[0]",
      "from": "-y"
     },
     {
-     "add": "label[1]",
+     "add": "label_2",
      "on": "bin[1]",
      "from": "-y"
     },
@@ -228,32 +253,53 @@
    ]
   },
   {
-   "title": "Wire the two relays",
-   "note": "Unplug everything first.\nStick both relays down on foam tape, so their undersides touch nothing.\nCut one of the two wires between the slow belt's speed knob and its motor. Join both ends to one relay's COM and NO screws with the two-core wire.\nDo the same with the bin belt and the other relay.\nPlug the relays and webcam into your PC. The fast belt needs no wiring.",
+   "title": "Wire a relay into each belt",
+   "note": "Unplug everything first.\nStick the three relays down on foam tape, so their undersides touch nothing.\nOn each belt, cut one of the two low-voltage wires between its speed knob and its motor. Join both ends to that belt's relay, at the COM and NO screws.\nNever cut a mains lead.\nPlug the relays and the light into the hub, and the webcam into the PC.",
    "moves": [
     {
-     "add": "relay",
+     "add": "relay[0]",
      "on": "hopper",
      "from": "+z"
     },
     {
-     "add": "tub_relay",
+     "add": "relay[1]",
+     "on": "hopper",
+     "from": "+z"
+    },
+    {
+     "add": "relay[2]",
      "on": "hopper",
      "from": "+z"
     }
    ]
   },
   {
-   "title": "Light the belt",
-   "note": "Point the lamp at the drop from the side, not straight down, to cut glare on shiny bricks."
+   "title": "Plug all three belts in through the stop switch",
+   "note": "Plug the stop switch into the wall, and the 4-way lead into the switch.\nPlug only the three belts' adapters into that lead. The PC, hub and light go to another socket, so a stop does not cut the count.\nPut the switch at the front, where you can hit it without reaching over a belt.\nTest it before you load any bricks. Start all three belts and press the red button. All three should stop, and stay stopped until you press green.",
+   "moves": [
+    {
+     "add": "stop_switch",
+     "on": "hopper",
+     "from": "-y"
+    },
+    {
+     "add": "power_strip",
+     "on": "hopper",
+     "from": "+y"
+    }
+   ]
+  },
+  {
+   "title": "Set up the sorter program",
+   "note": "Use a 1280 x 720 picture. Calibrate the empty belt, mark the belt's edges, let it learn the belt's seam, and run the three-brick camera calibration.\nSet the box capacity to 80.\nRecalibrate if the arm, webcam or light is ever knocked."
   },
   {
    "title": "Program the feed rules",
-   "note": "Run the fast belt flat out and the slow belt at its slowest.\nStop the slow belt as soon as the webcam sees a brick in the first 60 mm after the drop.\nStart it again once that patch has been clear for 0.4 s.\nIf the patch stays blocked for 5 s, beep. A brick may be stuck at the drop.\nCount each brick once, as it leaves the guards.\nIf bricks overlap in the picture, mark that bin for a recount.\nThis program is not included."
+   "note": "The sorter program does not run the belts yet, so this part still has to be written.\nRun the fast belt flat out and the slow belt at its slowest.\nStop the slow belt when a brick shows in the first 40 mm of the picture. Start it again when that strip has been clear for 0.4 s.\nA brick takes about two seconds to get from the drop to the picture.\nUntil that is written, a timer works too, at about half the speed: run the slow belt for 0.3 s, stop it for 0.8 s, and repeat."
   },
   {
    "title": "Program the bin swap",
-   "note": "At 100 bricks, stop the slow belt.\nWait until the last brick has been out of the guards for 7 s, so the fast belt is empty.\nRun the bin belt for as long as it takes to move one bin, {bin.length as length}. At 40 mm/s that is about {bin.length / 40 mm * 1 s as time}.\nThen start the slow belt again, and count into the next number.\nA brick or two may land after the hundredth. Log them in that bin.\nIn a simulation, 100 bricks heaped up to the rim of a 1 litre bin and 80 fitted with room to spare, so use 80 if yours look too full.\nBefore each later swap, stop and beep until the full bin at the front is lifted off and an empty one is added behind."
+   "note": "This part is not written yet either.\nAt 80 bricks, stop the slow belt. A few more are still on their way, and belong in the same bin.\nWait until no brick has left the picture for 7 s.\nRun the bin belt for as long as it takes to move one bin, {bin.length as length}. At 40 mm/s that is about {bin.length / 40 mm * 1 s as time}.\nTell the program that the box has changed, and start the slow belt again.\nBefore each later swap, stop and beep until the full bin at the front is lifted off and an empty one is added behind.\nA stop from the program must switch off all three relays, and nothing may restart by itself."
   },
   {
    "title": "Try it with ten bricks",

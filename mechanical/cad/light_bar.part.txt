@@ -1,0 +1,15 @@
+partdown 3
+part "USB light bar" {
+  material "6061-T6"
+  color "#d5d8db"
+  bought
+  designation "35 cm rigid USB light bar, 5 V, 5 W, pure white, on and off switch, no dimmer"
+  // rough: the length comes from a listing. The section is a guess.
+  param length = 350 mm in 250..400 mm "Length"
+  sketch bar_plan on xy { bar = rect(length, 14 mm) }
+  bar = extrude(bar_plan, 6 mm)
+  sketch led_plan on bar.top { leds = repeat(rect(5.6 mm, 3 mm), at: row(from: [-length / 2 + 9 mm, 0], to: [length / 2 - 9 mm, 0], count: 24)) }
+  leds = extrude(led_plan, 1 mm)
+  color leds "#fff6c8"
+  frame back = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

@@ -1,0 +1,56 @@
+partdown 3
+part "Camera and light arm" {
+  material "PETG"
+  color "#e8743b"
+  made by print(walls: 4, infill: 30)
+  or made by print(process: "SLS"), material "PA12"
+  param distance = 130 mm in 120..131 mm "Lens to the belt's middle"
+  param tilt = 60 deg in 57..63 deg "Camera tilt above the belt"
+  param drop = 35 mm in 28..35 mm "Lens height above its shelf"
+  param wide = 36 mm in 30..44 mm "Width"
+  param plate_drop = 4 mm in 0..12 mm "Side plate top, below the belt"
+  param side = 50 mm in 48..54 mm "Middle of the belt to the plate's outside"
+  let t = 10 mm
+  // The lens looks across the belt, at a line 5 mm in front of its middle.
+  let lens_y = -5 mm - distance * cos(tilt)
+  let lens_z = distance * sin(tilt)
+  // The shelf runs along the camera's line of sight, under its base.
+  let shelf_y = lens_y - (drop + t / 2) * sin(tilt)
+  let shelf_z = lens_z - (drop + t / 2) * cos(tilt)
+  let back_y = shelf_y - 43 mm * cos(tilt)
+  let back_z = shelf_z + 43 mm * sin(tilt)
+  let top_z = lens_z + 48 mm
+  let top_y = back_y + (top_z - back_z) * tan(tilt)
+  let pad_y = -side - 2 mm - t / 2
+
+  // why: the arm is drawn leaning by this much, because it fits a 180 mm bed only across its diagonal.
+  let lean = 41 deg
+  let at = formula(y, z, is: [0, y * cos(lean) - z * sin(lean), y * sin(lean) + z * cos(lean)])
+
+  // One strip makes the pad, the shelf and the reach over the camera to the light.
+  // It prints on its side, so the layers run along it.
+  sketch arm_plan on yz(-wide / 2) {
+    strip = stroke([[pad_y, -46 mm], [pad_y, -8 mm], [shelf_y, shelf_z], [back_y, back_z], [top_y, top_z], [-36 mm, top_z]], width: t)
+    brace = stroke([[pad_y - 4 mm, -24 mm], [back_y, back_z - 6 mm]], width: 9 mm)
+    outline = turn(strip + brace, lean)
+  }
+  arm = extrude(arm_plan, wide)
+
+  // This ledge rests on the side plate, so the plate sets the camera's height.
+  sketch ledge_plan on yz(-wide / 2) { ledge = turn(rect(14 mm, 3.5 mm, center: [-side + 1 mm, 1.75 mm - plate_drop]), lean) }
+  ledge = extrude(ledge_plan, wide)
+
+  // A 1/4 inch bolt holds a camera with a tripod thread. Its slot lets the camera slide to set the picture's width.
+  frame shelf = place(origin: at(shelf_y - 21 mm * cos(tilt) + t / 2 * sin(tilt), shelf_z + 21 mm * sin(tilt) + t / 2 * cos(tilt)), z: at(sin(tilt), cos(tilt)), x: [1, 0, 0])
+  sketch bolt_plan on shelf { slot = slot(from: [0, -6 mm], to: [0, 6 mm], width: 7 mm) }
+  bolt_slot = cut(bolt_plan, depth: t + 1 mm)
+  // Cable ties pass through these slots and hold any other webcam.
+  sketch tie_plan on shelf { ties = repeat(rect(6 mm, 3 mm), at: grid(center: [0, 0], count: [2, 2], step: [22 mm, 27 mm])) }
+  tie_slots = cut(tie_plan, depth: t + 1 mm)
+
+  frame seat = place(origin: [0, 0, 0], z: at(0, 1), x: [1, 0, 0])
+  frame lens = place(origin: at(lens_y, lens_z), z: at(cos(tilt), -sin(tilt)), x: [1, 0, 0])
+  frame light = place(origin: at(-43 mm, top_z - t / 2), z: at(0, -1), x: [1, 0, 0])
+  frame grip = place(origin: at(-side + 10 mm, -38 mm), z: at(0, 1), x: [1, 0, 0])
+  frame print_bed = place(arm.start, at: [0, 0])
+}

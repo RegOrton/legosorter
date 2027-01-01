@@ -19,7 +19,7 @@
   },
   {
    "title": "Plan wiring",
-   "about": "PC, two relays, webcam, belts"
+   "about": "PC, three relays, stop switch"
   },
   {
    "title": "Estimate time",
@@ -27,7 +27,7 @@
   },
   {
    "title": "Check camera",
-   "about": "Estimate pixels on each brick"
+   "about": "Estimate what the lens sees"
   }
  ]
 }

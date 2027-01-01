@@ -1,0 +1,21 @@
+partdown 3
+part "Four-way power lead" {
+  material "ABS"
+  color "#f2f2ef"
+  bought
+  designation "4-way UK extension lead, 13 A"
+  // rough: a common size.
+  sketch block_plan on xy { block = rect(270 mm, 58 mm, corner: 8 mm) }
+  block = extrude(block_plan, 36 mm)
+  soft = fillet(edges(block.top, block.sides), 4 mm)
+  // Four UK sockets, one for each conveyor's adapter and one spare.
+  sketch pins_plan on block.top {
+    earth = repeat(rect(4 mm, 8.5 mm), at: row(from: [-84 mm, 11 mm], to: [84 mm, 11 mm], count: 4))
+    live = repeat(rect(7 mm, 4 mm), at: row(from: [-95 mm, -11 mm], to: [73 mm, -11 mm], count: 4))
+    neutral = repeat(rect(7 mm, 4 mm), at: row(from: [-73 mm, -11 mm], to: [95 mm, -11 mm], count: 4))
+    pins = earth + live + neutral
+  }
+  pins = cut(pins_plan, depth: 6 mm)
+  color pins "#4a4a4a"
+  frame bench = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

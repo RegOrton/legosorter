@@ -2,9 +2,9 @@
 
 The machine that feeds loose LEGO bricks past the camera and into numbered bins.
 
-![The feeder: hopper, two belts, webcam and bin belt](images/overview.png)
+![The feeder: hopper, two belts, webcam, light, stop button and bin belt](images/overview.png)
 
-**Status: designed and simulated. Nothing has been built, bought or measured.** Last updated 26 December 2026.
+**Status: designed and simulated. Nothing has been built, bought or measured.** Last updated 1 January 2027.
 
 New here, or back after a break? Read [docs/OPEN_ITEMS.md](docs/OPEN_ITEMS.md) first. It says what to do next.
 
@@ -12,7 +12,7 @@ New here, or back after a break? Read [docs/OPEN_ITEMS.md](docs/OPEN_ITEMS.md) f
 
 1. Bricks are tipped into a printed **hopper** over a **slow belt**.
 2. The slow belt drops them onto a **fast belt**, which pulls them apart.
-3. A **webcam** looks straight down at the drop and sees every brick.
+3. A **webcam** on a rigid arm looks across the fast belt and sees each brick pass.
 4. The bricks fall into a **bin**. When the bin is full, a **bin belt** moves the next one into place.
 
 The bins hold random bricks. This is the repo's chaotic storage idea: the machine does not sort by type, it only has to know what went into which bin. So bricks need to be **spread out, not in single file**. That one decision is why the machine is this simple.
@@ -21,20 +21,21 @@ The bins hold random bricks. This is the repo's chaotic storage idea: the machin
 
 | | |
 |---|---|
-| Feed rate, simulated | 78 bricks a minute (62 with grippier plastic) |
-| Bricks overlapping another, seen from above | 16 to 17% |
+| Feed rate, simulated | About 80 bricks a minute when the camera meters the feed, about 40 on a timer |
+| Bricks overlapping another in the picture | 20 to 24% with the camera, 11 to 18% on a timer |
 | Bin | 1 litre open-front stacking bin, 165 x 100 x 75 mm |
 | Bricks per bin | 80 recommended, 100 is about the limit |
 | Largest brick | 2x8. Pull out anything wider than two studs by hand |
 | Conveyors | Three identical bought ones, 500 x 100 x 73 mm, 80 mm belt, 12 V |
-| Printed parts | 12 pieces, 6 STL files, about 935 g of PETG |
-| Printer | Bambu A1 mini (180 mm bed), 10 plates |
-| Fixings | 2 mm foam tape. No screws |
-| Control | A PC with a USB webcam and two USB relays |
+| Printed parts | 11 pieces, 8 STL files, about 1,044 g of PETG |
+| Printer | Bambu A1 mini (180 mm bed), 6 plates |
+| Fixings | 2 mm foam tape, one G-clamp, cable ties |
+| Emergency stop | Plug-in no-volt-release switch ahead of all three belts |
+| Control | A PC with a USB webcam and three USB relays. **The belt control is not written yet** |
 
 ## Before you print or buy
 
-- **Test the camera software first.** If it cannot name bricks from above, the machine is no use. See [docs/INTEGRATION.md](docs/INTEGRATION.md).
+- **Test the camera software first.** If it cannot name bricks on a moving belt, the machine is no use. See [docs/INTEGRATION.md](docs/INTEGRATION.md).
 - **Measure a real conveyor and bin before printing.** All bought-part sizes come from shop listings, and some are guesses.
 - Have someone qualified check the design before it is used.
 
@@ -44,7 +45,7 @@ The bins hold random bricks. This is the repo's chaotic storage idea: the machin
 |---|---|
 | [docs/OPEN_ITEMS.md](docs/OPEN_ITEMS.md) | What is done, what is not, and what to do next |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | What was tried, what was dropped, and why |
-| [docs/INTEGRATION.md](docs/INTEGRATION.md) | Control rules, and where this machine and the existing software disagree |
+| [docs/INTEGRATION.md](docs/INTEGRATION.md) | What the software must do, and how the machine meets its needs |
 | [docs/BOM.md](docs/BOM.md) | What to buy and print |
 | [docs/ASSEMBLY.md](docs/ASSEMBLY.md) | What to measure, then how to put it together |
 | [docs/SIMULATION.md](docs/SIMULATION.md) | Test results, what they leave out, and how to rerun them |
@@ -56,7 +57,8 @@ The bins hold random bricks. This is the repo's chaotic storage idea: the machin
 | `cad/` | The editable source, in Partdown, the text format of Claude's 3D Builds. `main.asm.txt` is the assembly |
 | `export/two_belt_feeder.step` | The whole machine, for Fusion, Onshape, FreeCAD and so on |
 | `export/stl/` | One STL for each printed shape, already lying on the bed |
-| `export/3mf/` | Ten plates laid out for the A1 mini, with walls and infill set |
+| `export/3mf/` | Six plates laid out for the A1 mini, with walls and infill set |
+| `images/` | The whole machine, and what the webcam should see |
 | `sim/` | The feed and bin-fill simulations and their results |
 
 `cad/` is the source. If you change it, export the STEP, STL and 3MF files again, because nothing here regenerates them.

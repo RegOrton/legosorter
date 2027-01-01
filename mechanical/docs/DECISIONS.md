@@ -36,12 +36,13 @@ A slow belt feeds a faster one, which stretches the gaps between bricks.
 |---|---|---|---|
 | Boxed in, with a camera hood | 57 | 15% | 807 g |
 | No shrouding | 80 | 20% | 508 g |
-| **Current: guards at the drop, stackable bins, bin belt** | **78** | **16%** | **935 g** |
+| Guards at the drop, stackable bins, bin belt | 78 | 16% | 935 g |
+| **Current: camera moved downstream** | **84** | **22%** | **1,044 g** |
 
 - **No shrouding.** The hood, boxed chute, LED strip, light beam and Raspberry Pi came out. It got faster and simpler, but about 1 brick in 100 bounced out.
-- **Guards at the drop.** Two 95 mm guards went back in, only at the drop. They stopped nearly all the escapes. The webcam clips onto one of them.
+- **Guards at the drop.** Two 95 mm guards went back in, only at the drop. They stopped nearly all the escapes. They are now 145 mm long, see section 6.
 - **The slow belt overlaps the fast one by 60 mm.** With less overlap, a brick fell behind the fast belt.
-- **The webcam does the light beam's job.** It sees each brick land and stops the slow belt.
+- **The webcam does the light beam's job.** It stops the slow belt when a brick enters the picture.
 
 ## 4. Bins
 
@@ -54,6 +55,19 @@ A slow belt feeds a faster one, which stretches the gaps between bricks.
 ## 5. Fixing with foam tape
 
 The hopper, strips, guards, lip and stands hook over the conveyors and hold with 2 mm foam tape. Nothing depends on where the conveyors' screw holes are, because no listing shows them.
+
+## 6. Camera moved off the drop
+
+The webcam used to look straight down at the drop from a gooseneck. The vision software was then rebuilt to track moving bricks, and that position stopped suiting it. Its code and notes ask for bricks that enter from the side of the picture, a camera 55 to 65 degrees up looking across the belt, and a mount that never moves. See [INTEGRATION.md](INTEGRATION.md).
+
+- **One printed arm holds the webcam and light,** clamped to the fast belt 330 mm from its start.
+- **No side strips on the fast belt.** They would hide bricks from a tilted camera. The cost is that round pieces can roll off.
+- **Guards 145 mm long that narrow by 4 mm a side.** Straight ones lost 9 bricks and jammed once in about 590 with grippy plastic. Narrowing by 7 mm jammed twice.
+- **The picture's entry strip meters the feed,** because the camera can no longer see bricks land. Overlap rose from 16% to 22%.
+
+## 7. Emergency stop
+
+A bought no-volt-release switch plugs in ahead of the three belt adapters. It needs no wiring and no software, and is meant to stay off until someone presses start. Each belt also has its own relay, so the software can stop all three.
 
 ## The option with no machine
 

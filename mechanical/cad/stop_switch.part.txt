@@ -1,0 +1,23 @@
+partdown 3
+part "Plug-in stop switch" {
+  material "ABS"
+  color "#f0c020"
+  bought
+  designation "No-volt release switch with emergency stop paddle, 13 A UK plug and socket leads"
+  // rough: the shape and size are guesses. The listing shows a switch box on two leads.
+  sketch base_plan on xy { box = rect(74 mm, 104 mm, corner: 8 mm) }
+  box = extrude(base_plan, 52 mm)
+  soft = fillet(edges(box.top, box.sides), 4 mm)
+  // The green start button sits behind the big red stop paddle.
+  sketch start_plan on box.top { start = circle(d: 20 mm, center: [0, 34 mm]) }
+  start = extrude(start_plan, 3 mm)
+  color start "#2f9a4f"
+  sketch neck_plan on box.top { neck = circle(d: 26 mm, center: [0, -16 mm]) }
+  neck = extrude(neck_plan, 12 mm)
+  color neck "#d8d8d8"
+  sketch stop_plan on neck.end { stop = circle(d: 44 mm, center: [0, -16 mm]) }
+  stop = extrude(stop_plan, 12 mm)
+  dome = fillet(edges(stop.end, stop.sides), 5 mm)
+  color stop + dome "#d32626"
+  frame bench = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

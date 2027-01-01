@@ -1,0 +1,17 @@
+partdown 3
+part "Box 2 label" {
+  material "Paper" (density: 900 kg/m3)
+  color "#ffffff"
+  bought
+  designation "The sorter program's own 90 x 50 mm label, printed at 70%"
+  // At full size the label is taller than the bin's scooped front. At 70% it is 63 x 35 mm, and each bar line is 0.49 mm.
+  sketch plan on xy { tag = rect(63 mm, 35 mm, corner: 1 mm) }
+  tag = extrude(plan, 0.3 mm)
+  sketch bar_plan on tag.top { bars = rect(0.49 mm, 14.7 mm, center: [-16.170 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [-15.190 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [-13.720 mm, -2.5 mm]) + rect(0.98 mm, 14.7 mm, center: [-12.005 mm, -2.5 mm]) + rect(0.98 mm, 14.7 mm, center: [-9.555 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [-8.330 mm, -2.5 mm]) + rect(0.98 mm, 14.7 mm, center: [-6.125 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [-4.900 mm, -2.5 mm]) + rect(0.98 mm, 14.7 mm, center: [-2.695 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [-1.470 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [-0.490 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [0.490 mm, -2.5 mm]) + rect(1.47 mm, 14.7 mm, center: [1.960 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [3.920 mm, -2.5 mm]) + rect(1.47 mm, 14.7 mm, center: [5.390 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [7.350 mm, -2.5 mm]) + rect(0.98 mm, 14.7 mm, center: [8.575 mm, -2.5 mm]) + rect(0.98 mm, 14.7 mm, center: [10.045 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [11.760 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [13.230 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [15.190 mm, -2.5 mm]) + rect(0.49 mm, 14.7 mm, center: [16.170 mm, -2.5 mm]) }
+  bars = extrude(bar_plan, 0.2 mm)
+  color bars "#17181a"
+  sketch text_plan on tag.top { words = text("Box 2", height: 5.5 mm, font: bold, at: [0, 8.5 mm], align: center) + text("20000028", height: 2 mm, font: sans, at: [0, -14 mm], align: center) }
+  words = extrude(text_plan, 0.2 mm)
+  color words "#17181a"
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

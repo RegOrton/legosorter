@@ -1,15 +1,15 @@
 partdown 3
-part "Drop guard and camera mount" {
+part "Drop guard" {
   material "PETG"
   color "#e8743b"
   made by print(walls: 3, infill: 15)
   or made by print(process: "SLS"), material "PA12"
-  param length = 78 mm in 60..120 mm "Length"
+  param length = 145 mm in 60..160 mm "Length"
   param high = 95 mm in 40..150 mm "Height above the belt"
   param plate_drop = 4 mm in 0..12 mm "Side plate top, below the belt"
   param saddle = 104.4 mm in 98..112 mm "Room for the conveyor"
   param lane = 76 mm in 70..78 mm "Lane width"
-  param ledge = 46 mm in 30..60 mm "Camera ledge depth"
+  param pinch = 4 mm in 0..5 mm "Inward slope at the end"
   let t = 2 mm
   let r = lane / 2 + t / 2
   let s = saddle / 2 + t / 2
@@ -18,9 +18,10 @@ part "Drop guard and camera mount" {
   sketch wall_plan on yz { wall = rect(s - r + t, 3 mm, center: [(r + s) / 2, high - 1.5 mm]) + rect(t, high - 1 mm, center: [r, (high + 1 mm) / 2]) + rect(t, high + 18 mm, center: [s, (high - 18 mm) / 2]) }
   wall = extrude(wall_plan, length)
 
-  // The webcam's clamp bites this ledge. It prints flat on the bed.
-  sketch ledge_plan on xy(high) { ledge = rect(50 mm, ledge + 8 mm, center: [length / 2, s + (ledge - 8 mm) / 2], corner: 5 mm) }
-  shelf = extrude(ledge_plan, 4 mm, down: true)
+  // The last half slopes inward. It nudges bricks that lean on the wall back over the belt, so they don't fall off past it.
+  // why: 7 mm jammed in a simulation, and no slope let bricks fall off.
+  sketch slope_plan on xy(1 mm) { slope = polygon([[length - 77 mm, r], [length - 77 mm, r - t / 2], [length - 7 mm, r - t / 2 - pinch], [length, r - t / 2 - pinch], [length, r]]) }
+  slope = extrude(slope_plan, high - 1 mm)
 
   // These feet rest on the side plate and hold the wall 1 mm clear of the belt.
   sketch foot_plan on yz(4 mm) { foot = rect(s - r - 3 mm, high + plate_drop - 1 mm, center: [(r + 3 mm + s) / 2, (high - plate_drop + 1 mm) / 2]) }

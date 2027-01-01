@@ -2,7 +2,7 @@ import mujoco,numpy as np,math,random,sys,multiprocessing as mp
 from shapely.geometry import MultiPoint
 K=1e-3
 KIND=[(8,2,9.6,4.8),(4,2,9.6,2.3),(4,2,9.6,2.3),(2,2,9.6,1.2),(2,2,9.6,1.2),(3,2,9.6,1.8),(4,1,9.6,1.6),(2,1,9.6,.8),(1,1,9.6,.45),(6,2,3.2,2.2),(4,2,3.2,1.5),(2,2,3.2,.6),(4,1,3.2,.8),(2,1,3.2,.4),(6,1,3.2,1.2),(8,2,3.2,2.8),(1,1,3.2,.2),(2,1,9.6,.8),(6,1,3.2,1.2),(3,2,3.2,1.1)]
-D=dict(mu=.4,mub=.6,hg=26,inc=0,v1=18,v2=76,on=.3,off=1.2,pol='beam',N=80,rise=60,bz=73,cam=290,hx0=-340,hx1=-190,flap=None,quiet=1.2,W=76,lvl=None,hopH=110,s1=1,s2=(-6,120),sh=22,lat=.2,x2=8,zone=(10,85))
+D=dict(mu=.4,mub=.6,hg=26,inc=0,v1=18,v2=76,on=.3,off=1.2,pol='beam',N=80,rise=60,bz=73,cam=290,hx0=-340,hx1=-190,flap=None,quiet=1.2,W=76,lvl=None,hopH=110,s1=1,s2=(-6,120),sh=22,lat=.2,x2=8,zone=(10,85),rails=(),taper=None,rounds=0,brake=0,view=(165,335))
 # world: belt1 end at x=0; hopper x -400..-250; chute x 4..52; belt2 from x=8
 def box(c,s,extra=''): return '<geom type="box" pos="%g %g %g" size="%g %g %g" %s/>'%(c[0]*K,c[1]*K,c[2]*K,s[0]*K/2,s[1]*K/2,s[2]*K/2,extra)
 def build(p,seed):
@@ -26,7 +26,10 @@ def build(p,seed):
     F+=''.join(L)
     F+='<body name="b1"><joint name="b1" type="slide" axis="1 0 0"/><inertial pos="0 0 0" mass="50" diaginertia="1 1 1"/>'+box((-245,0,-13.5),(490-0,80,27),'friction="%g 0.002 0.0001" priority="1" contype="2" conaffinity="2"'%p['mub'])[:-2]+'/>'+'</body></body>'
     for s in (1,-1):
-        W.append(box((p['x2']+245,s*45,z2-13.5),(490,10,27)))
+        W.append(box((p['x2']+245,s*45,z2-17.5),(490,10,27)))
+        if p['taper']:
+            a0,a1,a2,in_=p['taper'];W.append(mesh('tp%d'%s,[(a,s*b,c) for a,b in((a0,h+1),(a1,h-in_),(a2,h-in_),(a2,h+1)) for c in(z2+1,z2+96)]))
+        for g0,g1,gh in p['rails']: W.append(box(((g0+g1)/2,s*(h+1.5),z2+1+gh/2),(g1-g0,3,gh)))
         if p['s2']:
             q0,q1=p['s2'];hh=p['sh']
             W.append(box(((q0+q1)/2,s*(h+1.5),z2+1+hh/2),(q1-q0,3,hh)))
@@ -38,6 +41,9 @@ def build(p,seed):
         nx,ny,H,g_=KIND[k%len(KIND)];kinds.append((nx,ny,H));X,Y=8*nx-.2,8*ny-.2
         lx=(hx0+hx1)/2+((k%3)-1)*48+rnd.uniform(-4,4);ly=((k//3%3)-1)*40+rnd.uniform(-4,4);lz=70+k//9*22
         x=lx*c-lz*s_;z=z1+lx*s_+lz*c
+        if p['rounds'] and k%p['rounds']==0:
+            R_,H=[(7.9,9.4),(8.9,13.8),(4,9.4),(15,13.8)][(k//p['rounds'])%4];kinds[-1]=(R_/4,R_/4,H)
+            B+='<body name="p%d" pos="%g %g %g" euler="%g %g %g"><freejoint/><geom contype="3" conaffinity="3" type="cylinder" size="%g %g" mass="%g"/></body>'%(k,x*K,ly*K,z*K,rnd.uniform(0,360),rnd.uniform(-60,60),rnd.uniform(0,360),R_*K,H*K/2,g_*1e-3);continue
         B+='<body name="p%d" pos="%g %g %g" euler="%g %g %g"><freejoint/><geom rgba="%g %g %g 1" contype="3" conaffinity="3" type="box" size="%g %g %g" mass="%g"/><geom contype="3" conaffinity="3" type="box" pos="0 0 %g" size="%g %g %g" mass="1e-6"/></body>'%(k,x*K,ly*K,z*K,rnd.uniform(0,360),rnd.uniform(-60,60),rnd.uniform(0,360),rnd.random(),rnd.random(),rnd.random(),X*K/2,Y*K/2,H*K/2,g_*1e-3,(H/2+.8)*K,max(X-3,4.8)*K/2,max(Y-3,4.8)*K/2,.0009)
     X='''<mujoco><compiler angle="degree"/><option timestep="0.003333" integrator="implicitfast" cone="elliptic" iterations="20" impratio="3"/><size memory="300M"/>
 <default><geom friction="%g 0.002 0.0001" solref="0.007 1" condim="4"/><mesh inertia="convex"/></default><visual><global offwidth="1100" offheight="500"/></visual><asset>%s</asset><worldbody><light pos="0 -1 2" dir="0 .4 -1"/>%s%s%s%s</worldbody></mujoco>'''%(p['mu'],''.join(A),F,''.join(W),B2,B)
@@ -51,7 +57,7 @@ def run(a):
     half=[np.array([[sx*(8*n-.2)/2,sy*(8*y-.2)/2,sz*H/2] for sx in(1,-1) for sy in(1,-1) for sz in(1,-1)]) for n,y,H in kinds]
     def poly(k): return MultiPoint((d.xpos[bid[k]]/K+half[k]@d.xmat[bid[k]].reshape(3,3).T)[:,:2]).convex_hull
     T=0;dt=.01;settle=2.5;seen=[False]*N;drop=[False]*N;ev=[];v1=0;last=-9;lost=0;tries=0;stall=0;ld=0;maxstall=0;stl=[];ontm=0
-    hist=[];where=[];stk={};started=False;t0=0;prev=[-1e3]*N;lastany=0;rev=0;clump=[]
+    hist=[];where=[];stk={};started=False;t0=0;prev=[-1e3]*N;lastany=0;rev=0;clump=[];nh=[];go=True;ent={};turned=0;passed=0;over=0;part=0
     while T<secs+settle:
         t=T-settle
         X=d.xpos[bid]/K
@@ -72,12 +78,25 @@ def run(a):
             if any(p['zone'][0]<X[k,0]<p['zone'][1] and p['bz']-5<X[k,2]<z1-2 for k in range(N)): last=t
             hist.append(last)
             for k in range(N):
+                x_=X[k,0]
+                if p['cam']-85<x_<p['cam']-75 and k not in ent and X[k,2]>p['bz']-5: ent[k]=(d.xmat[bid[k]].reshape(3,3).copy(),X[k,1],t,x_)
+                elif k in ent and x_>p['cam']+85:
+                    a=ent.pop(k);passed+=1;c_=(np.trace(a[0].T@d.xmat[bid[k]].reshape(3,3))-1)/2
+                    if np.degrees(np.arccos(np.clip(c_,-1,1)))>4 or abs(X[k,1]-a[1])>2: turned+=1
+                    q_=np.array(poly(k).exterior.coords)[:,1]; over+=(abs(q_).max()>40)
+                elif k in ent and (x_<p['cam']-90 or X[k,2]<p['bz']-25): ent.pop(k)
+            for k in range(N):
                 if 20<X[k,0]<p['x2']+462 and X[k,2]>p['bz']-5:
                     o=stk.get(k)
                     if o is None or abs(X[k,0]-o[1])>3: stk[k]=(t,X[k,0])
                     elif t-o[0]>4: lost+=1000; stk.pop(k); d.qpos[qa[k]]=600*K; d.qpos[qa[k]+1]=9*K*(k%7)
                 else: stk.pop(k,None)
             if p['pol']=='open': want=p['v1'] if (t%(p['on']+p['off']))<p['on'] else 0
+            elif p['pol']=='timer':
+                # a fixed pulse, skipped while the picture already holds too many bricks
+                ph=t%(p['on']+p['off']); nv=sum(p['view'][0]<X[k,0]<p['view'][1] and X[k,2]>p['bz']-5 for k in range(N)); nh.append(nv)
+                if ph<dt: go=nh[max(0,len(nh)-1-int(p['lat']/dt))]<p['brake'] if p['brake'] else True
+                want=p['v1'] if go and ph<p['on'] else 0
             elif p['pol']=='beam':
                 L_=hist[max(0,len(hist)-1-int(p['lat']/dt))]; want=p['v1'] if t-L_>p['quiet'] else 0
             if not started: want=30; started=any(drop); t0=t if started else t
@@ -94,9 +113,9 @@ def run(a):
     base=t0+8;ev=[(e[0]-base,)+e[1:] for e in ev if e[0]>base];secs=max(1,secs-base);
     ts=[e[0] for e in ev];g=np.diff(ts) if len(ts)>1 else [0]
     ov=sum(e[2]<0 for e in ev);tc=sum(0<=e[2]<2 for e in ev)
-    return dict(where=where,rate=len(ev)*60/secs,n=len(ev),ov=ov,hid=sum(e[4]>.3 for e in ev),hid2=sum(e[4]>.6 for e in ev),touch=tc,long=max(list(g)+[secs-ts[-1] if ts else secs]),p30=[sum(a_<=q<a_+30 for q in ts) for a_ in range(0,int(secs),30)],lost=lost,on=ontm*dt/secs,kinds=[kinds[e[1]] for e in ev])
+    return dict(passed=passed,turned=turned,over=over,where=where,rate=len(ev)*60/secs,n=len(ev),ov=ov,hid=sum(e[4]>.3 for e in ev),hid2=sum(e[4]>.6 for e in ev),touch=tc,long=max(list(g)+[secs-ts[-1] if ts else secs]),p30=[sum(a_<=q<a_+30 for q in ts) for a_ in range(0,int(secs),30)],lost=lost,on=ontm*dt/secs,kinds=[kinds[e[1]] for e in ev])
 def sweep(cfgs,seeds,secs):
     P=mp.Pool(2);J=[(c,s,secs) for c in cfgs for s in seeds];it=P.imap(run,J,chunksize=1)
     for c in cfgs:
         q=[next(it) for _ in seeds];n=max(1,sum(r['n'] for r in q))
-        print(c,'| rate',[round(r['rate']) for r in q],'overlap %.0f%% hidden>30%% %.1f%% >60%% %.1f%% touch %.0f%%'%(100*sum(r['ov'] for r in q)/n,100*sum(r['hid'] for r in q)/n,100*sum(r['hid2'] for r in q)/n,100*sum(r['touch'] for r in q)/n),'longest',[round(float(r['long']),1) for r in q],'lost',[r['lost'] for r in q],'on %.2f'%(sum(r['on'] for r in q)/len(q)),[r['p30'] for r in q],[r['where'] for r in q],'2x8: %d'%sum(sum(k[0]==8 for k in r['kinds']) for r in q),flush=True)
+        print(c,'| rate',[round(r['rate']) for r in q],'overlap %.0f%% hidden>30%% %.1f%% >60%% %.1f%% touch %.0f%%'%(100*sum(r['ov'] for r in q)/n,100*sum(r['hid'] for r in q)/n,100*sum(r['hid2'] for r in q)/n,100*sum(r['touch'] for r in q)/n),'longest',[round(float(r['long']),1) for r in q],'lost',[r['lost'] for r in q],'on %.2f'%(sum(r['on'] for r in q)/len(q)),'moved in view %d, over edge %d, of %d'%tuple(sum(r[z] for r in q) for z in('turned','over','passed')),[r['where'] for r in q],'2x8: %d'%sum(sum(k[0]==8 for k in r['kinds']) for r in q),flush=True)

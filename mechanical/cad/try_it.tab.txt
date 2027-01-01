@@ -1,8 +1,8 @@
 {
  "title": "Try it",
- "about": "Bricks drop, spread out and fill a bin, then the next bin slides in",
+ "about": "Bricks cross the camera's picture and fill a bin, then the next bin slides in",
  "show": "world",
- "format": "4.159",
+ "format": "4.163",
  "physics": 8,
  "result": "simulated",
  "place": "workbench",
@@ -97,7 +97,6 @@
     }
    ],
    "tub_seam": [],
-   "tub_relay": [],
    "slow_seam": [
     {
      "box": [
@@ -129,6 +128,12 @@
    "webcam": [],
    "relay": [],
    "label": [],
+   "label_2": [],
+   "camera_arm": [],
+   "light_bar": [],
+   "clamp": [],
+   "stop_switch": [],
+   "power_strip": [],
    "slow_strip_back": [
     {
      "box": [
@@ -157,43 +162,32 @@
      ]
     }
    ],
-   "fast_strip_back": [
-    {
-     "box": [
-      "176 mm",
-      "16 mm",
-      "30 mm"
-     ],
-     "at": [
-      "88 mm",
-      "46 mm",
-      "16 mm"
-     ]
-    }
-   ],
-   "fast_strip_front": [
-    {
-     "box": [
-      "176 mm",
-      "16 mm",
-      "30 mm"
-     ],
-     "at": [
-      "88 mm",
-      "46 mm",
-      "16 mm"
-     ]
-    }
-   ],
    "guard_back": [
     {
      "box": [
-      "78 mm",
+      "70 mm",
+      "4 mm",
+      "94 mm"
+     ],
+     "at": [
+      "103 mm",
+      "37.95 mm",
+      "48 mm"
+     ],
+     "turn": [
+      0,
+      0,
+      "-3.27 deg"
+     ]
+    },
+    {
+     "box": [
+      "145 mm",
       "16 mm",
       "94 mm"
      ],
      "at": [
-      "39 mm",
+      "72.5 mm",
       "46 mm",
       "48 mm"
      ]
@@ -202,12 +196,29 @@
    "guard_front": [
     {
      "box": [
-      "78 mm",
+      "70 mm",
+      "4 mm",
+      "94 mm"
+     ],
+     "at": [
+      "103 mm",
+      "37.95 mm",
+      "48 mm"
+     ],
+     "turn": [
+      0,
+      0,
+      "-3.27 deg"
+     ]
+    },
+    {
+     "box": [
+      "145 mm",
       "16 mm",
       "94 mm"
      ],
      "at": [
-      "39 mm",
+      "72.5 mm",
       "46 mm",
       "48 mm"
      ]
@@ -394,10 +405,10 @@
   "sensors": {
    "view": {
     "distance": [
-     "guard_back",
-     "28 mm",
-     "38 mm",
-     "5 mm"
+     "fast_belt",
+     "265 mm",
+     "49 mm",
+     "77 mm"
     ],
     "toward": [
      0,
@@ -409,10 +420,10 @@
    },
    "leave": {
     "distance": [
-     "guard_back",
-     "74 mm",
-     "38 mm",
-     "3 mm"
+     "fast_belt",
+     "415 mm",
+     "49 mm",
+     "76 mm"
     ],
     "toward": [
      0,
@@ -433,8 +444,8 @@
    }
   },
   "loop": {
-   "seen": "view < 68 mm",
-   "out": "since(leave < 72 mm) < 0.25 s",
+   "seen": "view < 95 mm",
+   "out": "since(leave < 95 mm) < 0.25 s",
    "here": "if(rose(moved), 0, here + rose(out) * (time > 0.5 s))",
    "full": "here >= per",
    "go": "not(full) * max(since(seen) > wait, time < 0.05 s)",
@@ -2397,6 +2408,27 @@
     }
    ]
   },
+  "picture": {
+   "fixed": true,
+   "at": [
+    "camera_arm.xmin + 18 mm",
+    0,
+    "168.4 mm"
+   ],
+   "opacity": 0.22,
+   "material": "PVC",
+   "color": "#4aa3ff",
+   "shapes": [
+    {
+     "box": [
+      "160 mm",
+      "80 mm",
+      "0.4 mm"
+     ],
+     "ghost": true
+    }
+   ]
+  },
   "counter": {
    "at": [
     "250 mm",
@@ -2436,7 +2468,8 @@
    ],
    "inputs": [
     "main.belt = 73 mm",
-    "22 mm <= hopper.mouth <= 32 mm"
+    "22 mm <= hopper.mouth <= 32 mm",
+    "main.view = 270 mm"
    ],
    "sliders": [
     {

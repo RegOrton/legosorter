@@ -1,42 +1,40 @@
 # Status and next steps
 
-Last updated 26 December 2026.
+Last updated 1 January 2027.
 
 ## Where things stand
 
 | Item | State |
 |---|---|
-| Mechanical design | Done on screen, exported |
-| Feed and bin-fill simulation | Done, see [SIMULATION.md](SIMULATION.md) |
+| Mechanical design | Finished on screen to suit the vision software, and exported |
+| Feed simulation | Rerun for the new layout, see [SIMULATION.md](SIMULATION.md) |
+| Bin-fill simulation | Not rerun. The bin and end lip did not change |
+| Vision software | Tracks several moving bricks, on its own branch. Not merged with this one |
+| Belt control software | **Not written.** The list is in [INTEGRATION.md](INTEGRATION.md) |
 | Physical build | Not started |
 | Parts bought | None recorded |
 | Conveyor and bin measurements | Not done. Sizes are from listings |
-| Webcam test on real bricks | Not done |
-| Control program | Not written |
-| Wiring | Outline only, in [ASSEMBLY.md](ASSEMBLY.md) |
 
 ## Do these in order
 
-1. **Buy the webcam only.** Clamp it over 100 mixed bricks and see how many the vision code names correctly. Include bricks on their side and dark grey ones.
-2. If that works, **buy one conveyor and a few bins**. Measure them against the table in [ASSEMBLY.md](ASSEMBLY.md).
-3. Update the sizes in `cad/`, export again, and print the hopper and one stand.
-4. Run bricks through the hopper on that one belt. Real friction is the biggest unknown.
-5. Buy the other conveyors, print the rest, then write the control program.
+1. **Buy the webcam and light bar.** Prop the webcam 130 mm from a sheet of white card, 60 degrees up. Check that it focuses, that about 16 cm fills the width at 1280 x 720, and that the light does not flicker.
+2. **Buy one conveyor and a few bins.** Measure them against [ASSEMBLY.md](ASSEMBLY.md), and check that a G-clamp can grip the side plate.
+3. Update the sizes in `cad/`, export again, and print the camera arm and a short stand.
+4. Film mixed bricks on that one belt and run the vision software on it.
+5. If it names them well enough, print the hopper and test the feed. Real friction is the biggest unknown there.
+6. Buy the rest, then write the belt control.
 
 ## Decisions still open
 
-- **The bin belt.** On a 500 mm belt it fills two bins, then someone must take the full one off and add an empty. At 78 bricks a minute and 80 per bin, that is about every two minutes. Either:
-  - use a 1 metre conveyor, which should queue five or six bins, or
-  - leave the bin belt out and swap bins by hand.
-
-Settled in PRD version 1.2: 80 bricks per bin with a limit of 100, a PC instead of a Raspberry Pi, and no reject path.
+- **Speed or overlap.** The camera meters about 80 bricks a minute, with 20 to 24% overlapping. The timer gives about 40, with 11 to 18%. The PRD allows 20%. Start with the camera and measure.
+- **The bin belt.** On a 500 mm belt it fills two bins, then someone must take the full one off and add an empty, about every minute at full speed. A 1 metre conveyor should queue five or six. Leaving it out and swapping by hand also works, and is what the software expects today.
 
 ## Known risks
 
-- **Overlap.** About 1 brick in 6 overlaps another at the camera. The software must cope with it.
-- **Friction.** Grippier plastic cut the rate from 78 to 62 a minute in simulation.
-- **A full hopper is untested.** The simulation used 80 bricks. The hopper holds about two litres.
-- **Tall stands barely fit the printer.** They are 177 mm tall as assembled, on a 180 mm bed. A taller bin would need a different stand.
-- **No emergency stop, and no relay on the fast belt.** The PRD needs both a physical and an on-screen stop that cut all motors. Design this before the belts are powered. See [INTEGRATION.md](INTEGRATION.md).
+- **Round pieces can roll off.** With 1 in 6 pieces round, 7 of 608 fell off, 6 of them round. Some had already passed the camera, so they would be logged in a bin they never reached. Short strips after the picture might catch them. Not designed or tested.
+- **Overlap.** The software cannot separate bricks that lie on top of each other.
+- **The camera arm must not move.** It hangs on one clamp. If it is knocked, recalibrate.
+- **Friction, and a full hopper,** are untested with real bricks.
+- **Two prints barely fit an A1 mini.** The camera arm is 178 x 177 mm, with no room for a brim. The tall stands are 177 mm.
+- **The emergency stop is untested.** Check it before loading bricks: all three belts must stop, and stay stopped until start is pressed.
 - **Open belt ends.** Nothing guards the rollers. Keep fingers, hair and sleeves clear.
-- **Stuck bricks.** One stalled run is on record, with shorter drop guards. The program should beep if the drop stays blocked for 5 seconds.
