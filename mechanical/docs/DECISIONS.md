@@ -37,7 +37,7 @@ A slow belt feeds a faster one, which stretches the gaps between bricks.
 | Boxed in, with a camera hood | 57 | 15% | 807 g |
 | No shrouding | 80 | 20% | 508 g |
 | Guards at the drop, stackable bins, bin belt | 78 | 16% | 935 g |
-| **Current: camera moved downstream** | **84** | **22%** | **1,044 g** |
+| **Current: camera moved downstream, second camera added** | **84** | **22%** | **1,124 g** |
 
 - **No shrouding.** The hood, boxed chute, LED strip, light beam and Raspberry Pi came out. It got faster and simpler, but about 1 brick in 100 bounced out.
 - **Guards at the drop.** Two 95 mm guards went back in, only at the drop. They stopped nearly all the escapes. They are now 145 mm long, see section 6.
@@ -68,6 +68,14 @@ The webcam used to look straight down at the drop from a gooseneck. The vision s
 ## 7. Emergency stop
 
 A bought no-volt-release switch plugs in ahead of the three belt adapters. It needs no wiring and no software, and is meant to stay off until someone presses start. Each belt also has its own relay, so the software can stop all three.
+
+## 8. Second webcam
+
+The main camera looks down steeply, so a 2x4 brick on its side and a 1x4 brick look nearly the same. The software already supports a second, lower camera that shows height.
+
+- **It sits at the back, facing the main one,** 45 degrees up. The software allows either side, and there it stays clear of the light's arm.
+- **Its arm is the first arm's design without the light,** held by its own clamp.
+- **There is still one light.** A second at the back would probably put glare in the main picture. This may change after a test with real webcams.
 
 ## The option with no machine
 

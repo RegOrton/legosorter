@@ -18,9 +18,9 @@ Rerun on 1 January 2027 for the camera downstream of the drop. Four 2-minute run
 
 Runs vary a lot, so treat a difference of a few bricks or a few percent as noise. Other guard shapes that were tried are in `feed_tried.txt`.
 
-## Camera arm
+## Camera arms
 
-A stress test in the design file estimates that the arm's tip sags 0.4 mm after a year under the webcam and light. The limit set for it was 1.5 mm. It leaves out knocks, motor vibration, heat and the clamp slipping.
+A stress test in the design file estimates that the arm's tip sags 0.4 mm after a year under the webcam and light. The limit set for it was 1.5 mm. The second arm sags an estimated 0.17 mm against the same limit, at 35 °C. Both leave out knocks, motor vibration, heat and the clamp slipping.
 
 ## Bin filling
 
@@ -57,4 +57,4 @@ Both take several minutes. They write to the screen. The saved output is in `fee
 
 `feed_model.py` holds the model. Its settings are in the dictionary `D` near the top, and `run_feed.py` overrides some of them. The machine's sizes are typed into the scripts, so **a change in `cad/` does not reach the simulation by itself**.
 
-`camera_view.py` drew `images/camera_view.png`. It needs a mesh export of the design named `d.json` beside it, which is not in the repo, so it will not run as it stands.
+`camera_view.py` drew both pictures of what the webcams see, and measured the figures in `camera_view.txt`. It needs a mesh export of the design named `d.json` beside it, which is not in the repo, so it will not run as it stands.

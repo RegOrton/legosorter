@@ -29,7 +29,8 @@ The machine's design, and the reasons behind it, are in [mechanical/README.md](.
 ### 1.2 What changed in version 1.3
 | Area | Version 1.2 | Version 1.3 | Why |
 | :--- | :--- | :--- | :--- |
-| Camera | Over the drop, looking down | Downstream, 60 degrees up, looking across the belt | The tracking software needs bricks to enter from the side of the picture. |
+| Main camera | Over the drop, looking down | Downstream, 60 degrees up, looking across the belt | The tracking software needs bricks to enter from the side of the picture. |
+| Second camera | None | At the back, 45 degrees up | Shows how tall bricks are. The software already supports it. |
 | Stopping the slow belt | When a brick lands | When a brick enters the picture | The camera no longer sees the drop. |
 | Jam detection | Blocked drop | Brick stuck in the picture, or none arriving | The same. |
 | Emergency stop | Missing from the design | Designed, not yet bought or tested | Closes the gap in version 1.2. |
@@ -69,6 +70,7 @@ Managing a large LEGO collection by part type requires:
     -   *Gap:* In simulation, 20 to 24% overlap when the camera meters the feed, and 11 to 18% on a timer at half the speed.
     -   *Input limit:* Parts up to a 2x8 brick. Parts wider than two studs are removed by hand first.
 -   **FR-VIS-02 (Detailed Imaging):** The Vision System MUST capture images of each brick while it moves on the belt (about 76mm/s), from a fixed camera 55 to 65 degrees above the belt, looking across it. The picture MUST be at least 1280 x 720.
+    -   A second fixed camera, 35 to 50 degrees above the belt, MUST see the same stretch. If it fails, the system SHOULD carry on with the main camera alone.
 -   **FR-VIS-03 (Classification):** The ML Model MUST output `PartID`, `ColorID`, and `ConfidenceScore`.
     -   *Constraint:* If Confidence < 80%, the brick is stored as normal and flagged for manual review. There is no reject path.
 -   **FR-VIS-04 (Latency):** Image processing and inference MUST complete within 500ms per brick, and keep up with several bricks in view at once.

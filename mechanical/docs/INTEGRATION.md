@@ -12,9 +12,9 @@ Software checked: branch `claude/ldview-renderer-training-01HMhTFJwH5UdDs6Uzs1aZ
 | S2 | Stop button on screen | Switch off all three relays at once. Nothing may restart by itself (FR-HW-04) |
 | S3 | Meter the slow belt | See "Feed rules" |
 | S4 | Swap bins | See "Bin swap rules". Now a full box only alerts a person |
-| S5 | Ask for a 1280 x 720 picture | `webcam_server.py` asks for 640 x 480. If the webcam crops to do that, a 2x8 near the front edge moves only 26% of the picture width while wholly in view. The tracker wants 35% |
+| S5 | Ask for a 1280 x 720 picture from **both** webcams | `webcam_server.py` asks for 640 x 480. If the webcam crops to do that, a 2x8 near the front edge moves only 26% of the picture width while wholly in view. The tracker wants 35% |
 | S6 | Set `box_capacity` to 80 | The default is 30 |
-| S7 | Set `belt_region` to the belt's two edges | The next bin and the bin belt can show in the top right corner of the picture, and they move at a swap. The orange arm shows along the bottom |
+| S7 | Set `belt_region` to the belt's two edges | The next bin and the bin belt can show in the top right corner of the picture, and they move at a swap. An orange arm shows at the bottom and top of each picture. In the second camera's picture, leave room above the far edge, because bricks there stand up past it |
 | S8 | Flag overlapping bricks | Bricks on top of each other are not separated now. Mark the box `NEEDS_RECOUNT` |
 | S9 | Alert on a jam | See "Jams" |
 | S10 | Optional: print a 63 x 35 mm label | The 90 x 50 mm label is taller than the bin's 40 mm front, so it has to be printed at 70% |
@@ -23,7 +23,8 @@ Software checked: branch `claude/ldview-renderer-training-01HMhTFJwH5UdDs6Uzs1aZ
 
 | Device | Connection | Job |
 |---|---|---|
-| Webcam | USB, straight into the PC | Looks across the fast belt, 60 degrees up, from 130 mm away |
+| Main webcam | USB, straight into the PC | At the front. Looks across the fast belt, 60 degrees up, from 130 mm away |
+| Second webcam | USB, straight into the PC | At the back, facing the first. 45 degrees up, from 140 mm away |
 | Relay 1 | USB hub | Slow belt |
 | Relay 2 | USB hub | Fast belt |
 | Relay 3 | USB hub | Bin belt |
@@ -32,7 +33,7 @@ Software checked: branch `claude/ldview-renderer-training-01HMhTFJwH5UdDs6Uzs1aZ
 
 Because the software cannot see the emergency stop, treat "no bricks for a while" as a stop. After one, a person must press start on the switch **and** in the program.
 
-## The picture
+## The main picture
 
 ![What the webcam should see](../images/camera_view.png)
 
@@ -41,6 +42,23 @@ Rendered from the design with a 60 degree lens, not photographed. The thin diago
 - Bricks enter on the **left** and leave on the right, at about 76 mm/s.
 - About 16 cm of belt fills the picture's width.
 - A brick takes about 2 seconds from the drop to the picture, and about 1 second from the picture to the bin.
+
+## The second picture
+
+![What the second webcam should see](../images/side_camera_view.png)
+
+- It shows the same stretch of belt from the other side, so bricks run **right to left**.
+- About 17 cm of belt fills its width at the belt's middle.
+- The light is on the main camera's side, so this camera sees the shaded side of each brick.
+
+To set it up, using what the software already has:
+
+1. Start a second webcam server: `python webcam_server.py --camera 1 --port 5001`.
+2. Add it under Settings > Detector > Second Camera.
+3. Calibrate the empty belt, which does both cameras.
+4. Run the three-brick calibration. It works out how the two pictures line up.
+
+Without the second camera, the main one is meant to carry on alone.
 
 ## Feed rules
 
@@ -84,7 +102,19 @@ These limits are a starting point and have not been tested.
 | Brick recorded before it falls | **Met on paper** |
 | Label on the front of each bin | **Met at 70% size.** A real scan is untested |
 
-A second camera beside the belt is optional in the software. This design has none.
+The second camera, from `side_camera.py`:
+
+| Need | State |
+|---|---|
+| 35 to 50 degrees up | **Met on paper:** 45 degrees |
+| Same stretch of belt, bricks running side to side | **Met on paper** |
+| Neither camera, arm nor the light hides the belt from the other | **Met on paper** |
+| Nothing else moving in view | **Met only with S7.** The bin belt shows past the far edge and moves at a swap |
+| Enough light on its side | **Unknown.** Check this first |
+| No glare from the light bar | **Met on paper, but only just.** The reflection falls 3 to 4 mm outside the belt. Curved or tilted bricks can still glint |
+| Two webcams running together on one PC | **Unknown** |
+
+The software's own notes give 95% right with one camera and 99% with two, **in simulation only**, with 24 parts. It does not use the second camera for bricks that touch, so it does not help with overlaps.
 
 ## Where the machine falls short of the PRD
 

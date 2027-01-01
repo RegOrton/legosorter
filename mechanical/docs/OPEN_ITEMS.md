@@ -17,9 +17,9 @@ Last updated 1 January 2027.
 
 ## Do these in order
 
-1. **Buy the webcam and light bar.** Prop the webcam 130 mm from a sheet of white card, 60 degrees up. Check that it focuses, that about 16 cm fills the width at 1280 x 720, and that the light does not flicker.
+1. **Buy one webcam and the light bar.** Prop the webcam 130 mm from a sheet of white card, 60 degrees up. Check that it focuses, that about 16 cm fills the width at 1280 x 720, and that the light does not flicker. Then try it from the other side, 45 degrees up, to see whether the shaded side is bright enough. If it all works, buy a second webcam the same.
 2. **Buy one conveyor and a few bins.** Measure them against [ASSEMBLY.md](ASSEMBLY.md), and check that a G-clamp can grip the side plate.
-3. Update the sizes in `cad/`, export again, and print the camera arm and a short stand.
+3. Update the sizes in `cad/`, export again, and print both camera arms and a short stand.
 4. Film mixed bricks on that one belt and run the vision software on it.
 5. If it names them well enough, print the hopper and test the feed. Real friction is the biggest unknown there.
 6. Buy the rest, then write the belt control.
@@ -33,8 +33,10 @@ Last updated 1 January 2027.
 
 - **Round pieces can roll off.** With 1 in 6 pieces round, 7 of 608 fell off, 6 of them round. Some had already passed the camera, so they would be logged in a bin they never reached. Short strips after the picture might catch them. Not designed or tested.
 - **Overlap.** The software cannot separate bricks that lie on top of each other.
-- **The camera arm must not move.** It hangs on one clamp. If it is knocked, recalibrate.
+- **The camera arms must not move.** Each hangs on one clamp. If one is knocked, recalibrate.
+- **The second camera sees the shaded side.** The only light is at the front. A second light at the back would probably put glare in the main picture.
+- **The gain from a second camera is unproven.** It was only tested in simulation.
 - **Friction, and a full hopper,** are untested with real bricks.
-- **Two prints barely fit an A1 mini.** The camera arm is 178 x 177 mm, with no room for a brim. The tall stands are 177 mm.
+- **Two prints barely fit an A1 mini.** The main camera arm is 178 x 177 mm, with no room for a brim. The tall stands are 177 mm.
 - **The emergency stop is untested.** Check it before loading bricks: all three belts must stop, and stay stopped until start is pressed.
 - **Open belt ends.** Nothing guards the rollers. Keep fingers, hair and sleeves clear.

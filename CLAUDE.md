@@ -562,7 +562,7 @@ The physical feeder: hopper, slow belt, fast belt, webcam, then numbered bins. D
 Things to remember:
 - Bins hold random bricks, so bricks need spreading out, not single file.
 - Conveyors are bought, never printed. Keep the design simple, with no shrouding.
-- The feeder moves several bricks at once, some overlapping. The camera looks across the fast belt from 60 degrees up, after the drop. The list of what the software must still do is at the top of INTEGRATION.md.
+- The feeder moves several bricks at once, some overlapping. The main camera looks across the fast belt from 60 degrees up, after the drop. A second one faces it from the back, 45 degrees up. The list of what the software must still do is at the top of INTEGRATION.md.
 - [PRD.md](./PRD.md) version 1.3 is the current spec: 80 bricks per box (limit 100), a PC with USB relays, no diverter and no gantry. Other docs that still say 30 bricks, Raspberry Pi, servo or gantry are out of date.
 - The emergency stop (FR-HW-04) is designed but untested. The on-screen stop and all belt control are not written.
 - `mechanical/cad/` is the source. After changing it, export the STEP, STL and 3MF files again.

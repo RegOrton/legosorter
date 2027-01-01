@@ -1,6 +1,6 @@
 {
  "title": "Build it",
- "about": "Print six shapes, tape and clamp them onto three bought belts",
+ "about": "Print seven shapes, tape and clamp them onto three bought belts",
  "show": "build",
  "format": "4.163",
  "buy": [
@@ -11,6 +11,7 @@
     "strip.part",
     "drop_guard.part",
     "camera_arm.part",
+    "side_arm.part",
     "riser.part",
     "end_lip.part"
    ],
@@ -37,17 +38,17 @@
   {
    "name": "USB hub, 4 ports or more, with its own power supply",
    "count": 1,
-   "note": "For the relays and light bar. Plug the webcam straight into the PC."
+   "note": "For the relays and light bar. Plug both webcams straight into the PC."
   },
   {
    "name": "1/4 inch bolt, 25 mm long, with a washer",
-   "count": 1,
-   "note": "Only if your webcam has a tripod thread."
+   "count": 2,
+   "note": "Only if your webcams have a tripod thread."
   },
   {
    "name": "Cable ties, 300 mm",
-   "count": 6,
-   "note": "Hold the webcam and the light bar to the arm."
+   "count": 10,
+   "note": "Hold the two webcams and the light bar to the arms."
   },
   {
    "name": "More bins and barcode labels",
@@ -68,6 +69,7 @@
   "strip.plate_drop = 4 mm",
   "drop_guard.plate_drop = 4 mm",
   "camera_arm.plate_drop = 4 mm",
+  "side_arm.plate_drop = 4 mm",
   "bin.width <= 102 mm",
   "60 mm <= bin.high <= 76 mm"
  ],
@@ -79,7 +81,7 @@
  "before": [
   {
    "title": "Measure a conveyor and a bin first",
-   "note": "The sizes here come from shop listings, so check yours before you print anything.\nOutside width: the hopper, strips and guards suit {hopper.saddle - 6 mm as length} to {hopper.saddle - 2 mm as length}.\nBelt width: at least 79 mm.\nBelt height above its base: {main.belt as length} here. The stands follow it.\nStep from the belt's top down to the side plate's top: {hopper.plate_drop as length} here. If yours differs, set Side plate top in the hopper, the strip, the guard and the camera arm.\nEnds: the side plates should end level with the belt, because the lip tapes onto them.\nBin: {bin.length as length} deep, {bin.width as length} wide and {bin.high as length} high here. The stands follow its height.\nUnder the belt: check that a G-clamp can reach up inside the fast belt's side plate without touching the belt."
+   "note": "The sizes here come from shop listings, so check yours before you print anything.\nOutside width: the hopper, strips and guards suit {hopper.saddle - 6 mm as length} to {hopper.saddle - 2 mm as length}.\nBelt width: at least 79 mm.\nBelt height above its base: {main.belt as length} here. The stands follow it.\nStep from the belt's top down to the side plate's top: {hopper.plate_drop as length} here. If yours differs, set Side plate top in the hopper, the strip, the guard and both camera arms.\nEnds: the side plates should end level with the belt, because the lip tapes onto them.\nBin: {bin.length as length} deep, {bin.width as length} wide and {bin.high as length} high here. The stands follow its height.\nUnder the belt: check that a G-clamp can reach up inside both of the fast belt's side plates without touching the belt."
   }
  ],
  "steps": [
@@ -179,7 +181,7 @@
    ]
   },
   {
-   "title": "Clamp the camera arm to the fast belt",
+   "title": "Clamp the main camera arm to the front",
    "note": "Put foam tape on the arm's flat pad and rest its ledge on the front side plate. Its middle sits {camera_arm.xmin + 18 mm - fast_belt.xmin as length} from the end under the slow belt.\nClamp the pad to the plate from below. The clamp must not touch the belt.\nThe camera must never shift after it is calibrated, so push the arm and check that it does not rock.",
    "moves": [
     {
@@ -195,12 +197,33 @@
    ]
   },
   {
-   "title": "Fix the webcam and the light",
-   "note": "Set the webcam on the tilted shelf, the right way up, with its lens toward the belt.\nBolt it through the slot, or pull cable ties tight through the four small holes.\nTape the light bar under the arm's tip, facing down, and add two cable ties.\nFocus by turning the lens, on a brick lying on the belt.\nBoth edges of the belt should show. Slide the webcam along its shelf until about 16 cm of belt fills the picture's width.",
+   "title": "Clamp the second camera arm to the back",
+   "note": "This is the shorter arm, with no reach for a light. It goes on the back side plate, straight across from the first one.\nTape, rest and clamp it the same way.\nThe two arms must stand opposite each other, so that both webcams see the same stretch of belt.",
+   "moves": [
+    {
+     "add": "side_arm",
+     "on": "fast_belt",
+     "from": "+y"
+    },
+    {
+     "add": "side_clamp",
+     "on": "side_arm",
+     "from": "-z"
+    }
+   ]
+  },
+  {
+   "title": "Fix the webcams and the light",
+   "note": "Set a webcam on each tilted shelf, the right way up, with its lens toward the belt.\nBolt it through the slot, or pull cable ties tight through the four small holes.\nTape the light bar under the front arm's tip, facing down, and add two cable ties.\nFocus each one by turning its lens, on a brick lying on the belt.\nBoth edges of the belt should show in both pictures. Slide each webcam along its shelf until about 16 to 18 cm of belt fills the picture's width.\nLay one brick in the middle of the picture on one screen, and check that it is in the middle of the other.",
    "moves": [
     {
      "add": "webcam",
      "on": "camera_arm",
+     "from": "+x"
+    },
+    {
+     "add": "side_webcam",
+     "on": "side_arm",
      "from": "+x"
     },
     {
@@ -254,7 +277,7 @@
   },
   {
    "title": "Wire a relay into each belt",
-   "note": "Unplug everything first.\nStick the three relays down on foam tape, so their undersides touch nothing.\nOn each belt, cut one of the two low-voltage wires between its speed knob and its motor. Join both ends to that belt's relay, at the COM and NO screws.\nNever cut a mains lead.\nPlug the relays and the light into the hub, and the webcam into the PC.",
+   "note": "Unplug everything first.\nStick the three relays down on foam tape, so their undersides touch nothing.\nOn each belt, cut one of the two low-voltage wires between its speed knob and its motor. Join both ends to that belt's relay, at the COM and NO screws.\nNever cut a mains lead.\nPlug the relays and the light into the hub, and both webcams straight into the PC.",
    "moves": [
     {
      "add": "relay[0]",
@@ -291,7 +314,7 @@
   },
   {
    "title": "Set up the sorter program",
-   "note": "Use a 1280 x 720 picture. Calibrate the empty belt, mark the belt's edges, let it learn the belt's seam, and run the three-brick camera calibration.\nSet the box capacity to 80.\nRecalibrate if the arm, webcam or light is ever knocked."
+   "note": "Start a webcam server for each webcam. The front one is the main camera. In Settings, add the back one as the second camera.\nUse 1280 x 720 pictures. Calibrate the empty belt, mark the belt's edges, and let it learn the belt's seam.\nRun the three-brick calibration. It also works out how the two pictures line up.\nSet the box capacity to 80.\nRecalibrate if an arm, a webcam or the light is ever knocked. If the second webcam fails, the main one is meant to carry on alone."
   },
   {
    "title": "Program the feed rules",

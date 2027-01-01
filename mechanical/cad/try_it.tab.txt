@@ -1,6 +1,6 @@
 {
  "title": "Try it",
- "about": "Bricks cross the camera's picture and fill a bin, then the next bin slides in",
+ "about": "Bricks cross both cameras' picture and fill a bin, then the next bin slides in",
  "show": "world",
  "format": "4.163",
  "physics": 8,
@@ -370,7 +370,10 @@
       "52.8 mm"
      ]
     }
-   ]
+   ],
+   "side_arm": [],
+   "side_webcam": [],
+   "side_clamp": []
   },
   "flexible": [
    "slow_seam",

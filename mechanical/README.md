@@ -2,7 +2,7 @@
 
 The machine that feeds loose LEGO bricks past the camera and into numbered bins.
 
-![The feeder: hopper, two belts, webcam, light, stop button and bin belt](images/overview.png)
+![The feeder: hopper, two belts, two webcams, light, stop button and bin belt](images/overview.png)
 
 **Status: designed and simulated. Nothing has been built, bought or measured.** Last updated 1 January 2027.
 
@@ -12,7 +12,7 @@ New here, or back after a break? Read [docs/OPEN_ITEMS.md](docs/OPEN_ITEMS.md) f
 
 1. Bricks are tipped into a printed **hopper** over a **slow belt**.
 2. The slow belt drops them onto a **fast belt**, which pulls them apart.
-3. A **webcam** on a rigid arm looks across the fast belt and sees each brick pass.
+3. Two **webcams** on rigid arms look across the fast belt from both sides. The main one finds and counts each brick. The second sits lower and shows how tall it is.
 4. The bricks fall into a **bin**. When the bin is full, a **bin belt** moves the next one into place.
 
 The bins hold random bricks. This is the repo's chaotic storage idea: the machine does not sort by type, it only has to know what went into which bin. So bricks need to be **spread out, not in single file**. That one decision is why the machine is this simple.
@@ -27,11 +27,11 @@ The bins hold random bricks. This is the repo's chaotic storage idea: the machin
 | Bricks per bin | 80 recommended, 100 is about the limit |
 | Largest brick | 2x8. Pull out anything wider than two studs by hand |
 | Conveyors | Three identical bought ones, 500 x 100 x 73 mm, 80 mm belt, 12 V |
-| Printed parts | 11 pieces, 8 STL files, about 1,044 g of PETG |
-| Printer | Bambu A1 mini (180 mm bed), 6 plates |
-| Fixings | 2 mm foam tape, one G-clamp, cable ties |
+| Printed parts | 12 pieces, 9 STL files, about 1,124 g of PETG |
+| Printer | Bambu A1 mini (180 mm bed), 7 plates |
+| Fixings | 2 mm foam tape, two G-clamps, cable ties |
 | Emergency stop | Plug-in no-volt-release switch ahead of all three belts |
-| Control | A PC with a USB webcam and three USB relays. **The belt control is not written yet** |
+| Control | A PC with two USB webcams and three USB relays. **The belt control is not written yet** |
 
 ## Before you print or buy
 
@@ -57,8 +57,8 @@ The bins hold random bricks. This is the repo's chaotic storage idea: the machin
 | `cad/` | The editable source, in Partdown, the text format of Claude's 3D Builds. `main.asm.txt` is the assembly |
 | `export/two_belt_feeder.step` | The whole machine, for Fusion, Onshape, FreeCAD and so on |
 | `export/stl/` | One STL for each printed shape, already lying on the bed |
-| `export/3mf/` | Six plates laid out for the A1 mini, with walls and infill set |
-| `images/` | The whole machine, and what the webcam should see |
+| `export/3mf/` | Seven plates laid out for the A1 mini, with walls and infill set |
+| `images/` | The whole machine, and what each webcam should see |
 | `sim/` | The feed and bin-fill simulations and their results |
 
 `cad/` is the source. If you change it, export the STEP, STL and 3MF files again, because nothing here regenerates them.

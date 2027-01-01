@@ -7,7 +7,7 @@ Listings were found in search results on 26 December 2026 and 1 January 2027. Th
 | Part | Qty | Listing | Price seen |
 |---|---|---|---|
 | Desktop conveyor, 10 x 50 cm, white belt, 12 V, adjustable speed | 3 (2 without the bin belt) | [Amazon UK B0DY17CQ5Y](https://www.amazon.co.uk/dp/B0DY17CQ5Y) | £98.33 each |
-| Webcam, Papalook PA452, 1080p, manual focus, listed as 65 degrees | 1 | [Amazon UK B07MSGG15N](https://www.amazon.co.uk/PAPALOOK-PA452-Microphone-Recording-Compatible/dp/B07MSGG15N) | Not seen |
+| Webcam, Papalook PA452, 1080p, manual focus, listed as 65 degrees | 2. **Buy one and test it first** | [Amazon UK B07MSGG15N](https://www.amazon.co.uk/PAPALOOK-PA452-Microphone-Recording-Compatible/dp/B07MSGG15N) | Not seen |
 | USB light bar, MASUNN, 35 cm, 5 W, rigid | 1 | [Amazon UK B077QK4S28](https://www.amazon.co.uk/MASUNN-SMD5630-24LEDs-Rigid-Switch/dp/B077QK4S28) | Not seen |
 | Emergency stop: no-volt-release switch with UK plug and socket | 1 | [Amazon UK B0HKJNND82](https://www.amazon.co.uk/dp/B0HKJNND82) | Not seen |
 | USB relay, 1 channel, pack of 2 | 2 packs, one relay spare | [Amazon UK B081JNLWVG](https://www.amazon.co.uk/dp/B081JNLWVG) | £9.99 |
@@ -17,11 +17,11 @@ Listings were found in search results on 26 December 2026 and 1 January 2027. Th
 | Double-sided foam tape, 2 mm thick, about 15 mm wide | 5 m | Any | |
 | Two-core wire, 0.5 mm² | 3 m | Any | |
 | USB cables for the relays, usually the square printer kind | 3 | Any | |
-| G-clamp, 75 mm | 1 | Any | |
+| G-clamp, 75 mm | 2 | Any | |
 | 4-way mains lead, UK | 1 | Any | |
 | USB hub, 4 ports or more, with its own power supply | 1 | Any | |
-| Cable ties, 300 mm | 6 | Any | |
-| 1/4 inch bolt, 25 mm, with washer, if the webcam has a tripod thread | 1 | Any | |
+| Cable ties, 300 mm | 10 | Any | |
+| 1/4 inch bolt, 25 mm, with washer, if the webcams have a tripod thread | 2 | Any | |
 
 **No longer needed:** the gooseneck webcam (B0DKXKN8LK), which would not hold still enough, and the pre-numbered barcode labels (B0783HVBB1), which the software does not use.
 
@@ -40,25 +40,27 @@ AliExpress had what looks like the same white conveyor ("10x50CM DIY Elevator Mo
 ### What to check on the webcam, light and stop
 
 - **Webcam:** it gives 1280 x 720, focuses at 130 mm, and sees about 60 degrees from left to right. A listed 65 degrees may be corner to corner.
+- **Two webcams at once:** both run together at 1280 x 720 on your PC. Plug them straight into the PC, not a hub.
 - **Light bar:** it does not flicker on camera. If it does, use another.
 - **Stop switch:** it has a UK socket as well as a plug, and does not restart when power returns.
 
 ## Printed
 
-PETG, 11 pieces, about 1,044 g in all. Walls and infill are set in the 3MF files.
+PETG, 12 pieces, about 1,124 g in all. Walls and infill are set in the 3MF files.
 
 | Part | Qty | STL |
 |---|---|---|
 | Hopper | 1 | `hopper.stl` |
 | Side strip, for the slow belt | 2 | `side_strip.stl` |
 | Drop guards, a mirrored pair | 1 of each | `drop_guard_front.stl`, `drop_guard_back.stl` |
-| Camera arm | 1 | `camera_arm.stl` |
+| Camera arm, for the main webcam and light | 1 | `camera_arm.stl` |
+| Second camera arm | 1 | `side_arm.stl` |
 | Tall stand, for the slow belt | 2 | `tall_stand.stl` |
 | Short stand, for the fast belt | 2 | `short_stand.stl` |
 | End lip | 1 | `end_lip.stl` |
 
-`export/3mf/` has all 11 pieces on six A1 mini plates.
+`export/3mf/` has all 12 pieces on seven A1 mini plates.
 
-- The pieces checked should need no supports the way they are laid out: arm, guards, hopper, strip and tall stand.
+- The pieces checked should need no supports the way they are laid out: both camera arms, guards, hopper, strip and tall stand.
 - The end lip prints standing on its narrow end, so use a brim.
-- The camera arm and tall stands only just fit the bed. The arm has no room for a brim.
+- The camera arm and tall stands only just fit the bed. The main camera arm has no room for a brim. The second one does.

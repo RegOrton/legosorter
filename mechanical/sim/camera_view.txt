@@ -1,0 +1,48 @@
+bin_0 [445. -82.  73.] [545.  82. 148.]
+fast_belt [ -60. -106.   95.] [440.  50. 168.]
+camera_arm [ 252. -133.  122.] [288. -36. 334.]
+light_bar [ 95. -50. 317.] [445. -36. 324.]
+main 60 1280 720
+  belt y -40: 130 mm wide, row 659 of 720;  belt y 0: 153 mm wide, row 324 of 720;  belt y 40: 176 mm wide, row 77 of 720;
+  belt points hidden: 0 of 5408 set()
+  in picture: {'fast_belt': 72.8, 'camera_arm': 1.6, 'side_arm': 1.9, 'tub_belt': 0.7, 'fast_seam': 1.0, 'bench': 4.4, 'brick': 0.1}
+   2x8 y -30 moves 37%, wholly seen x (246, 294);   2x8 y 0 moves 43%, wholly seen x (238, 302);   2x8 y 30 moves 49%, wholly seen x (230, 310);   2x4 y -30 moves 62%, wholly seen x (230, 310);   2x4 y 0 moves 65%, wholly seen x (222, 318);   2x4 y 30 moves 68%, wholly seen x (214, 326);
+main 65 1280 720
+  belt y -40: 143 mm wide, row 631 of 720;  belt y 0: 169 mm wide, row 327 of 720;  belt y 40: 194 mm wide, row 103 of 720;
+  belt points hidden: 0 of 6310 set()
+  in picture: {'bin_1': 0.3, 'fast_belt': 70.1, 'camera_arm': 2.5, 'side_arm': 2.3, 'tub_belt': 1.3, 'fast_seam': 0.8, 'bench': 7.0, 'brick': 0.1}
+   2x8 y -30 moves 42%, wholly seen x (240, 300);   2x8 y 0 moves 47%, wholly seen x (232, 308);   2x8 y 30 moves 52%, wholly seen x (223, 317);   2x4 y -30 moves 64%, wholly seen x (224, 316);   2x4 y 0 moves 66%, wholly seen x (216, 324);   2x4 y 30 moves 69%, wholly seen x (207, 333);
+main 60 640 480
+  belt y -40: 130 mm wide, row 389 of 480;  belt y 0: 153 mm wide, row 222 of 480;  belt y 40: 176 mm wide, row 98 of 480;
+  belt points hidden: 0 of 5716 set()
+  in picture: {'bin_1': 0.1, 'fast_belt': 63.5, 'camera_arm': 4.8, 'side_arm': 3.8, 'tub_belt': 1.8, 'fast_seam': 0.8, 'bench': 12.0, 'brick': 0.1}
+   2x8 y -30 moves 37%, wholly seen x (246, 294);   2x8 y 0 moves 43%, wholly seen x (238, 302);   2x8 y 30 moves 49%, wholly seen x (230, 310);   2x4 y -30 moves 62%, wholly seen x (230, 310);   2x4 y 0 moves 65%, wholly seen x (222, 318);   2x4 y 30 moves 68%, wholly seen x (214, 326);
+main 51 640 480
+  belt y -40: 107 mm wide, row 421 of 480;  belt y 0: 126 mm wide, row 218 of 480;  belt y 40: 145 mm wide, row 69 of 480;
+  belt points hidden: 0 of 4728 set()
+  in picture: {'fast_belt': 68.1, 'camera_arm': 3.3, 'side_arm': 3.1, 'tub_belt': 0.4, 'fast_seam': 1.1, 'bench': 7.6, 'brick': 0.1}
+   2x8 y -30 moves 26%, wholly seen x (256, 284);   2x8 y 0 moves 35%, wholly seen x (249, 291);   2x8 y 30 moves 40%, wholly seen x (243, 297);   2x4 y -30 moves 56%, wholly seen x (240, 300);   2x4 y 0 moves 61%, wholly seen x (233, 307);   2x4 y 30 moves 63%, wholly seen x (227, 313);
+side 60 1280 720
+  belt y -40: 198 mm wide, row 155 of 720;  belt y 0: 166 mm wide, row 333 of 720;  belt y 40: 133 mm wide, row 598 of 720;
+  belt points hidden: 0 of 6304 set()
+  in picture: {'fast_belt': 60.5, 'camera_arm': 3.2, 'side_arm': 4.1, 'tub_belt': 2.0, 'stop_switch': 0.0, 'fast_seam': 0.6, 'bench': 13.6, 'brick': 0.2}
+   2x8 y -30 moves 53%, wholly seen x (221, 319);   2x8 y 0 moves 47%, wholly seen x (232, 308);   2x8 y 30 moves 38%, wholly seen x (244, 296);   2x4 y -30 moves 70%, wholly seen x (205, 335);   2x4 y 0 moves 67%, wholly seen x (216, 324);   2x4 y 30 moves 61%, wholly seen x (228, 312);
+side 65 1280 720
+  belt y -40: 219 mm wide, row 174 of 720;  belt y 0: 183 mm wide, row 335 of 720;  belt y 40: 147 mm wide, row 576 of 720;
+  belt points hidden: 0 of 6956 set()
+  in picture: {'fast_belt': 60.4, 'camera_arm': 3.4, 'side_arm': 4.6, 'tub_belt': 1.7, 'stop_switch': 0.1, 'fast_seam': 0.5, 'bench': 15.8, 'brick': 0.2}
+   2x8 y -30 moves 57%, wholly seen x (212, 328);   2x8 y 0 moves 51%, wholly seen x (225, 315);   2x8 y 30 moves 44%, wholly seen x (237, 303);   2x4 y -30 moves 72%, wholly seen x (196, 344);   2x4 y 0 moves 69%, wholly seen x (209, 331);   2x4 y 30 moves 65%, wholly seen x (221, 319);
+side 60 640 480
+  belt y -40: 198 mm wide, row 137 of 480;  belt y 0: 166 mm wide, row 226 of 480;  belt y 40: 133 mm wide, row 359 of 480;
+  belt points hidden: 0 of 6304 set()
+  in picture: {'fast_belt': 53.9, 'camera_arm': 4.6, 'side_arm': 7.0, 'tub_belt': 1.5, 'fast_seam': 0.4, 'bench': 20.4, 'brick': 0.2}
+   2x8 y -30 moves 53%, wholly seen x (221, 319);   2x8 y 0 moves 47%, wholly seen x (232, 308);   2x8 y 30 moves 38%, wholly seen x (244, 296);   2x4 y -30 moves 70%, wholly seen x (205, 335);   2x4 y 0 moves 67%, wholly seen x (216, 324);   2x4 y 30 moves 61%, wholly seen x (228, 312);
+side 51 640 480
+  belt y -40: 164 mm wide, row 116 of 480;  belt y 0: 137 mm wide, row 223 of 480;  belt y 40: 110 mm wide, row 384 of 480;
+  belt points hidden: 0 of 5216 set()
+  in picture: {'fast_belt': 55.8, 'camera_arm': 4.5, 'side_arm': 6.1, 'tub_belt': 1.5, 'fast_seam': 0.7, 'bench': 16.1, 'brick': 0.2}
+   2x8 y -30 moves 46%, wholly seen x (235, 305);   2x8 y 0 moves 39%, wholly seen x (244, 296);   2x8 y 30 moves 28%, wholly seen x (254, 286);   2x4 y -30 moves 67%, wholly seen x (219, 321);   2x4 y 0 moves 63%, wholly seen x (228, 312);   2x4 y 30 moves 57%, wholly seen x (238, 302);
+main glare at height 0 falls on y = -61 to -55
+main glare at height 11 falls on y = -62 to -56
+side glare at height 0 falls on y = 43 to 48
+side glare at height 11 falls on y = 44 to 49

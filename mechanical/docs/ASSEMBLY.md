@@ -27,8 +27,9 @@ Bins up to 76 mm high and 102 mm wide should suit. A taller bin makes the tall s
 5. **End lip.** Tape its upright to the ends of the fast belt's side plates, with the slope pointing down and away. Leave about 1 mm to the belt. Turn the belt by hand to check that it never rubs.
 6. **Camera arm.** Put foam tape on its flat pad and rest its ledge on the front side plate, its middle 330 mm from the end under the slow belt. Clamp it from below. The clamp must not touch the belt, and the arm must not rock.
 7. **Webcam and light.** Fix the webcam to the tilted shelf with a 1/4 inch bolt or cable ties, lens toward the belt. Tape and tie the light bar under the arm's tip, facing down. Focus on a brick on the belt. Both belt edges should show, with about 16 cm of belt across the picture.
-8. **Bin belt.** Slide it across the end until it is about 1 mm from the lip, motor at the front. Tape it down.
-9. **Bins.** Print the software's own labels at 70%, and stick one on each scooped front. Set one bin under the lip and the next behind it, touching. Keep them in number order. The place in front stays empty for the first full bin.
+8. **Second camera arm and webcam.** Do the same at the back of the fast belt, straight across from the first arm. Its webcam looks back at you, 45 degrees up. Both belt edges should show. It has no light of its own.
+9. **Bin belt.** Slide it across the end until it is about 1 mm from the lip, motor at the front. Tape it down.
+10. **Bins.** Print the software's own labels at 70%, and stick one on each scooped front. Set one bin under the lip and the next behind it, touching. Keep them in number order. The place in front stays empty for the first full bin.
 
 ## Wiring outline
 
@@ -37,7 +38,7 @@ This is an outline, not a checked wiring plan. **Unplug everything first.** Only
 1. Stick the three relays down on foam tape, so their undersides touch nothing.
 2. On the slow belt, cut **one** of the two wires between the speed control and the motor. Join both ends to a relay's COM and NO screws.
 3. Do the same on the fast belt and the bin belt, each with its own relay.
-4. Plug the relays and light into a powered USB hub, and the webcam straight into the PC.
+4. Plug the relays and light into a powered USB hub, and both webcams straight into the PC.
 5. Plug the stop switch into the wall and a 4-way lead into the switch. Plug **only** the three belt adapters into that lead. The PC, hub and light go to another socket.
 6. Put the switch at the front, where you can hit it without reaching over a belt.
 
@@ -45,7 +46,7 @@ This is an outline, not a checked wiring plan. **Unplug everything first.** Only
 
 1. **Test the stop first.** With no bricks loaded, start all three belts and press the red button. All three must stop, and stay stopped until you press green.
 2. Run it empty for five minutes and check that nothing rubs.
-3. Calibrate the vision software. Redo this if the arm, webcam or light is ever knocked.
+3. Set up both webcams in the vision software and calibrate. The steps are in [INTEGRATION.md](INTEGRATION.md). Redo this if an arm, a webcam or the light is ever knocked.
 4. Once the belt control is written, set the count to five, tip in ten bricks and watch one bin swap.
 5. If the next bin stops off centre, change the bin belt's run time.
 

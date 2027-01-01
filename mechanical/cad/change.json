@@ -1,1 +1,1 @@
-{"title":"Slope the drop guards inward","reason":"In a simulation, bricks that leaned on straight guards fell off past them."}
+{"title":"Add a second camera","reason":"The software judges how tall a brick is better with a second view from lower down."}
