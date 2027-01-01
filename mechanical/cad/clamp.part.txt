@@ -5,7 +5,7 @@ part "75 mm G-clamp" {
   bought
   designation "75 mm (3 inch) G-clamp"
   // rough: a common small G-clamp. Only its opening and throat matter here.
-  param grip = 22 mm in 5..70 mm "Thickness held"
+  param grip = 20 mm in 5..70 mm "Thickness held"
   // The frame passes under the side plate. Its fixed jaw presses the plate's inside.
   sketch frame_plan on yz(-6 mm) { outline = stroke([[7 mm, 7 mm], [7 mm, -50 mm], [-76 mm, -50 mm], [-76 mm, 5 mm]], width: 10 mm) }
   body = extrude(frame_plan, 12 mm)

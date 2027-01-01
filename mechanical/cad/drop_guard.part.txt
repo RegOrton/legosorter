@@ -15,18 +15,27 @@ part "Drop guard" {
   let s = saddle / 2 + t / 2
 
   // A tall channel hooks over one side plate. Its inner wall stops bricks that bounce at the drop.
-  sketch wall_plan on yz { wall = rect(s - r + t, 3 mm, center: [(r + s) / 2, high - 1.5 mm]) + rect(t, high - 1 mm, center: [r, (high + 1 mm) / 2]) + rect(t, high + 18 mm, center: [s, (high - 18 mm) / 2]) }
-  wall = extrude(wall_plan, length)
-
-  // The last half slopes inward. It nudges bricks that lean on the wall back over the belt, so they don't fall off past it.
+  // The last half of the wall slopes inward. It nudges bricks that lean on it back over the belt, so they don't fall off past it.
   // why: 7 mm jammed in a simulation, and no slope let bricks fall off.
-  sketch slope_plan on xy(1 mm) { slope = polygon([[length - 77 mm, r], [length - 77 mm, r - t / 2], [length - 7 mm, r - t / 2 - pinch], [length, r - t / 2 - pinch], [length, r]]) }
-  slope = extrude(slope_plan, high - 1 mm)
+  let a = length - 77 mm
+  let b = length - 7 mm
+  let inner = lane / 2
+  sketch roof_plan on xy(high - 3 mm) { roof = polygon([[0, inner], [a, inner], [b, inner - pinch], [length, inner - pinch], [length, s + t / 2], [0, s + t / 2]]) }
+  wall = extrude(roof_plan, 3 mm)
+  sketch inner_plan on xy(1 mm) { sheet = polygon([[0, inner], [a, inner], [b, inner - pinch], [length, inner - pinch], [length, inner - pinch + t], [b, inner - pinch + t], [a, inner + t], [0, inner + t]]) }
+  inner_wall = extrude(inner_plan, high - 1 mm)
+  sketch skirt_plan on yz { skirt = rect(t, high + 18 mm, center: [s, (high - 18 mm) / 2]) }
+  skirt = extrude(skirt_plan, length)
 
   // These feet rest on the side plate and hold the wall 1 mm clear of the belt.
   sketch foot_plan on yz(4 mm) { foot = rect(s - r - 3 mm, high + plate_drop - 1 mm, center: [(r + 3 mm + s) / 2, (high - plate_drop + 1 mm) / 2]) }
   foot = extrude(foot_plan, 3 mm)
   other_foot = repeat(foot, count: 2, by: [length - 11 mm, 0, 0])
+  // These webs tie the tall inner wall to the feet, so it stays stiff in use and while it prints.
+  sketch web_plan on yz(4 mm) { web = rect(s - r + 3 mm, high - 8 mm, center: [(r + s - 3 mm) / 2 + 1.5 mm, (high + 8 mm) / 2]) }
+  web = extrude(web_plan, 3 mm)
+  sketch end_web_plan on yz(length - 7 mm) { web = rect(s - inner + pinch - 1 mm, high - 8 mm, center: [(s + inner - pinch + 1 mm) / 2, (high + 8 mm) / 2]) }
+  end_web = extrude(end_web_plan, 3 mm)
 
   frame seat = place(origin: [0, 0, 0], z: [0, 0, 1])
   frame print_bed = place(wall.top, at: [0, 0])

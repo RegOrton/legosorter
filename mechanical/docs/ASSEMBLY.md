@@ -18,15 +18,19 @@ Every size below came from a shop listing or is a guess. If yours differs, chang
 
 Bins up to 76 mm high and 102 mm wide should suit. A taller bin makes the tall stands too big for the A1 mini.
 
+## Print a gauge first
+
+Print one side strip and hook it over a side plate with its tape in place. It should go on by hand, rest on its feet and leave about 1 mm under its inner wall. If it doesn't, fix the sizes before you print the rest.
+
 ## Put it together
 
 1. **Slow belt.** Stick foam tape on the seats of both tall stands. Set one near each end, with the front one's lugs pointing toward the bins. Lower the conveyor in, motor at the far end. It should stick out 60 mm past the front stand's lugs.
 2. **Fast belt.** Tape a short stand under each end. Slide the fast belt under the slow one until its first stand touches the tall stand's lugs. The slow belt should hang about 4 mm above it. Tape all four stands to the bench.
-3. **Hopper.** Tape the inside of both skirts and leave the backing on. Lower it until its feet rest on the side plates, and check that the walls clear the belt by about 1 mm. Then peel and press.
+3. **Hopper.** Tape the inside of both skirts. Leave the backing on, with a folded end sticking out below to pull. Do the same for the strips and guards. Lower it until its feet rest on the side plates, and check that the walls clear the belt by about 1 mm. Then peel and press.
 4. **Guards and strips.** Put the two strips on the slow belt. Hook the two tall guards, a front and back pair, onto the fast belt right at the drop, with the ends that narrow the lane pointing toward the camera. Leave the rest of the fast belt bare, because anything tall beside it hides bricks from the camera.
 5. **End lip.** Tape its upright to the ends of the fast belt's side plates, with the slope pointing down and away. Leave about 1 mm to the belt. Turn the belt by hand to check that it never rubs.
-6. **Camera arm.** Put foam tape on its flat pad and rest its ledge on the front side plate, its middle 330 mm from the end under the slow belt. Clamp it from below. The clamp must not touch the belt, and the arm must not rock.
-7. **Webcam and light.** Fix the webcam to the tilted shelf with a 1/4 inch bolt or cable ties, lens toward the belt. Tape and tie the light bar under the arm's tip, facing down. Focus on a brick on the belt. Both belt edges should show, with about 16 cm of belt across the picture.
+6. **Camera arm.** **Use no tape here,** because foam would let the camera creep. Rest its ledge on the front side plate with its pad flat against the plate, its middle 330 mm from the end under the slow belt. Clamp it from below. The clamp must not touch the belt, and the arm must not rock.
+7. **Webcam and light.** Fix the webcam to the tilted shelf with a 16 mm long 1/4 inch bolt or cable ties, lens toward the belt. Tape and tie the light bar under the arm's tip, facing down. Focus on a brick on the belt. Both belt edges should show, with about 16 cm of belt across the picture.
 8. **Second camera arm and webcam.** Do the same at the back of the fast belt, straight across from the first arm. Its webcam looks back at you, 45 degrees up. Both belt edges should show. It has no light of its own.
 9. **Bin belt.** Slide it across the end until it is about 1 mm from the lip, motor at the front. Tape it down.
 10. **Bins.** Print the software's own labels at 70%, and stick one on each scooped front. Set one bin under the lip and the next behind it, touching. Keep them in number order. The place in front stays empty for the first full bin.

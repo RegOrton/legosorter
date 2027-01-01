@@ -21,7 +21,7 @@ Listings were found in search results on 26 December 2026 and 1 January 2027. Th
 | 4-way mains lead, UK | 1 | Any | |
 | USB hub, 4 ports or more, with its own power supply | 1 | Any | |
 | Cable ties, 300 mm | 10 | Any | |
-| 1/4 inch bolt, 25 mm, with washer, if the webcams have a tripod thread | 2 | Any | |
+| 1/4 inch bolt (1/4-20 UNC), **16 mm** long, with washer, if the webcams have a tripod thread | 2 | Any | |
 
 **No longer needed:** the gooseneck webcam (B0DKXKN8LK), which would not hold still enough, and the pre-numbered barcode labels (B0783HVBB1), which the software does not use.
 
@@ -46,7 +46,7 @@ AliExpress had what looks like the same white conveyor ("10x50CM DIY Elevator Mo
 
 ## Printed
 
-PETG, 12 pieces, about 1,124 g in all. Walls and infill are set in the 3MF files.
+PETG, 12 pieces, about 1,082 g in all, so buy two 1 kg spools. Walls and infill are set in the 3MF files.
 
 | Part | Qty | STL |
 |---|---|---|
@@ -61,6 +61,7 @@ PETG, 12 pieces, about 1,124 g in all. Walls and infill are set in the 3MF files
 
 `export/3mf/` has all 12 pieces on seven A1 mini plates.
 
-- The pieces checked should need no supports the way they are laid out: both camera arms, guards, hopper, strip and tall stand.
-- The end lip prints standing on its narrow end, so use a brim.
-- The camera arm and tall stands only just fit the bed. The main camera arm has no room for a brim. The second one does.
+- No piece should need supports the way they are laid out.
+- The end lip prints standing on its narrow end, so use a 5 mm brim.
+- The tall stands only just fit the bed, so leave the brim off them. The main camera arm has room for 3 mm at most.
+- Print one side strip first, to check the sizes. See [ASSEMBLY.md](ASSEMBLY.md).

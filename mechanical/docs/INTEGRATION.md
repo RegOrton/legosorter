@@ -93,7 +93,7 @@ These limits are a starting point and have not been tested.
 | Bricks enter the picture from the side (`brick_tracker.py`) | **Met on paper.** The guards end before the picture starts |
 | A brick moves 35% of the width while wholly in view (`view_separation`) | **Met on paper at 1280 x 720:** 37 to 52% for a 2x8. See S5 |
 | Camera 55 to 65 degrees up, looking across the belt | **Met on paper:** 60 degrees |
-| Camera and light never move after calibration | **Unknown.** Rigid printed arm, clamped on. Estimated sag 0.4 mm after a year. Knocks, vibration and the clamp's grip are untested |
+| Camera and light never move after calibration | **Unknown.** Rigid printed arm, clamped on. Estimated sag 0.6 mm after a year. Knocks, vibration and the clamp's grip are untested |
 | The belt's whole width in view | **Met on paper** |
 | Nothing but bricks moving in view | **Met only with S7** |
 | White belt, steady light, no hard shadows | **Unknown.** Flicker, glare and shadows need a real test |

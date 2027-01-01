@@ -12,7 +12,7 @@ part "Trestle" {
 
   // A frame with splayed legs lifts a conveyor. Its lips keep the conveyor from sliding off.
   sketch frame_plan on yz {
-    outer = polygon([[-78 mm, 0], [78 mm, 0], [seat / 2 + t, rise - 6 mm], [seat / 2 + t, rise + lips], [seat / 2, rise + lips], [seat / 2, rise], [-seat / 2, rise], [-seat / 2, rise + lips], [-seat / 2 - t, rise + lips], [-seat / 2 - t, rise - 6 mm]])
+    outer = polygon([[-78 mm, 0], [78 mm, 0], [seat / 2 + t, rise - 6 mm], [seat / 2 + t, rise + lips], [seat / 2, rise + lips], [seat / 2, rise], [-seat / 2, rise], [-seat / 2, rise + lips], [-seat / 2 - t, rise + lips], [-seat / 2 - t, rise - 6 mm]], corner: [4 mm, 4 mm, 0, 0, 0, 0, 0, 0, 0, 0])
     left_gap = polygon([[-68 mm, t], [-3 mm, t], [-3 mm, rise - 10 mm], [-10 mm, rise - t], [-seat / 2 + 1 mm, rise - t]], corner: 2 mm)
     right_gap = mirror(left_gap, across: y)
     // These posts carry the lugs, so the lugs print without supports.

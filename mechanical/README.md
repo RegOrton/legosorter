@@ -27,7 +27,7 @@ The bins hold random bricks. This is the repo's chaotic storage idea: the machin
 | Bricks per bin | 80 recommended, 100 is about the limit |
 | Largest brick | 2x8. Pull out anything wider than two studs by hand |
 | Conveyors | Three identical bought ones, 500 x 100 x 73 mm, 80 mm belt, 12 V |
-| Printed parts | 12 pieces, 9 STL files, about 1,124 g of PETG |
+| Printed parts | 12 pieces, 9 STL files, about 1,082 g of PETG, about 41 hours of printing |
 | Printer | Bambu A1 mini (180 mm bed), 7 plates |
 | Fixings | 2 mm foam tape, two G-clamps, cable ties |
 | Emergency stop | Plug-in no-volt-release switch ahead of all three belts |
@@ -36,7 +36,7 @@ The bins hold random bricks. This is the repo's chaotic storage idea: the machin
 ## Before you print or buy
 
 - **Test the camera software first.** If it cannot name bricks on a moving belt, the machine is no use. See [docs/INTEGRATION.md](docs/INTEGRATION.md).
-- **Measure a real conveyor and bin before printing.** All bought-part sizes come from shop listings, and some are guesses.
+- **Measure a real conveyor and bin before printing, then print one side strip as a gauge.** All bought-part sizes come from shop listings, and some are guesses.
 - Have someone qualified check the design before it is used.
 
 ## Documents
@@ -48,6 +48,7 @@ The bins hold random bricks. This is the repo's chaotic storage idea: the machin
 | [docs/INTEGRATION.md](docs/INTEGRATION.md) | What the software must do, and how the machine meets its needs |
 | [docs/BOM.md](docs/BOM.md) | What to buy and print |
 | [docs/ASSEMBLY.md](docs/ASSEMBLY.md) | What to measure, then how to put it together |
+| [docs/DFM.md](docs/DFM.md) | How each part prints and fits, what was fixed, and limits to keep |
 | [docs/SIMULATION.md](docs/SIMULATION.md) | Test results, what they leave out, and how to rerun them |
 
 ## Files

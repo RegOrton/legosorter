@@ -37,7 +37,7 @@ A slow belt feeds a faster one, which stretches the gaps between bricks.
 | Boxed in, with a camera hood | 57 | 15% | 807 g |
 | No shrouding | 80 | 20% | 508 g |
 | Guards at the drop, stackable bins, bin belt | 78 | 16% | 935 g |
-| **Current: camera moved downstream, second camera added** | **84** | **22%** | **1,124 g** |
+| **Current: camera moved downstream, second camera added** | **84** | **22%** | **1,082 g** |
 
 - **No shrouding.** The hood, boxed chute, LED strip, light beam and Raspberry Pi came out. It got faster and simpler, but about 1 brick in 100 bounced out.
 - **Guards at the drop.** Two 95 mm guards went back in, only at the drop. They stopped nearly all the escapes. They are now 145 mm long, see section 6.
@@ -53,6 +53,8 @@ A slow belt feeds a faster one, which stretches the gaps between bricks.
 - **The end lip matters.** Without it, 4 to 9 of every 100 bricks fell down the gap beside the bin.
 
 ## 5. Fixing with foam tape
+
+The camera arms are the exception. They are clamped with no tape, because foam creeps.
 
 The hopper, strips, guards, lip and stands hook over the conveyors and hold with 2 mm foam tape. Nothing depends on where the conveyors' screw holes are, because no listing shows them.
 

@@ -557,6 +557,7 @@ The physical feeder: hopper, slow belt, fast belt, webcam, then numbered bins. D
 
 - [mechanical/docs/OPEN_ITEMS.md](./mechanical/docs/OPEN_ITEMS.md) - current status, open decisions and next steps. Keep it up to date.
 - [mechanical/docs/DECISIONS.md](./mechanical/docs/DECISIONS.md) - what was tried and dropped, and why
+- [mechanical/docs/DFM.md](./mechanical/docs/DFM.md) - how each part prints and fits, and limits to keep
 - [mechanical/docs/INTEGRATION.md](./mechanical/docs/INTEGRATION.md) - what the software must do for the machine, control rules, and how the machine meets the software's needs
 
 Things to remember:

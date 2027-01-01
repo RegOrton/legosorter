@@ -11,11 +11,11 @@
  ],
  "partMaterial": "PETG",
  "madeFor": {
-  "loads": "source=d9yvicj2166136261;axis=z;parts=0k8o8,1,0 3wjl1,2,0 56l8h,3,0 5iy3v,1,0 66mmr,2,1 98xbj,1,0 9vdcf,3,1 afv6m,1,0 ahyrh,1,0 entvm,3,0 gxkt9,4,0 hmaa2,1,1 huvap,2,0 jsqca,1,0 my38c,2,0 p1txc,1,0 st2mn,2,1;66mmr:contact=-18,18,-18,18 -166.2,-42,-152.8,-92.5 -46,104.7,74,104.7;9vdcf:contact=-18,18,-18,18 -166.2,-42,-50,-42 -46,104.7,-46,0;hmaa2:contact=-18,18,-18,18 -166.2,-42,-59.6,-42 -46,104.7,-46,104.7;st2mn:contact=-18,18,-18,18 -166.2,-42,-137,-42 -46,104.7,-46,-30;st2mn:material=1018 steel;side_webcam.mass @ side_webcam.mass:g1:117.0985 @ side_webcam.mass=117.0985;side_arm.zmax - fast_belt.zmax @ side_arm.zmax:mm1:272.6518 fast_belt.zmax:mm1:168 @ side_arm.zmax-fast_belt.zmax=104.6518;side_arm.ymax - fast_belt.ymax @ side_arm.ymax:mm1:166.2203 fast_belt.ymax:mm1:50 @ side_arm.ymax-fast_belt.ymax=116.2203;9vdcf:layout=234000,266.7,134.3,0,-42.5,36,124.2,150.7;66mmr:layout=9590,105,0,-18,113.3,36,124.2,150.7;making=1hfl5b3;weighed=u38vwt,3xya6z;#=1bex5ce",
-  "touches": "0=0.42;0:st2mn=0.42;1=1;1:66mmr=1",
+  "loads": "source=dv968x92166136261;axis=z;parts=0k8o8,1,0 3wjl1,2,0 56l8h,3,0 5iy3v,1,0 66mmr,2,1 98xbj,1,0 9vdcf,3,1 afv6m,1,0 ahyrh,1,0 entvm,3,0 gxkt9,4,0 hmaa2,1,1 huvap,2,0 jsqca,1,0 my38c,2,0 p1txc,1,0 st2mn,2,1;66mmr:contact=-18,18,-18,18 -166.2,-42,-152.8,-92.5 -46,104.7,74,104.7;9vdcf:contact=-18,18,-18,18 -166.2,-42,-50,-42 -46,104.7,-46,0;hmaa2:contact=-18,18,-18,18 -166.2,-42,-55.2,-42 -46,104.7,-46,104.7;st2mn:contact=-18,18,-18,18 -166.2,-42,-135,-42 -46,104.7,-46,-30;9vdcf:material=PVC;st2mn:material=1018 steel;side_webcam.mass @ side_webcam.mass:g1:117.0985 @ side_webcam.mass=117.0985;side_arm.zmax - fast_belt.zmax @ side_arm.zmax:mm1:272.6518 fast_belt.zmax:mm1:168 @ side_arm.zmax-fast_belt.zmax=104.6518;side_arm.ymax - fast_belt.ymax @ side_arm.ymax:mm1:166.2203 fast_belt.ymax:mm1:50 @ side_arm.ymax-fast_belt.ymax=116.2203;9vdcf:layout=234000,266.7,134.3,0,-42.5,36,124.2,150.7;66mmr:layout=9590,105,0,-18,113.3,36,124.2,150.7;making=1hfl5b3;weighed=u38vwt,3xya6z;#=1q1c6cw",
+  "touches": "0=1;0:9vdcf=1;0:st2mn=0.42;1=1;1:66mmr=1",
   "strength": "formed=",
-  "answer": "source=d9yvicj2166136261;axis=z;solid=2152693330;strength=1647715164;up=[0,0,1];asked=3475098587;seconds=14",
-  "edges": "o91jm8=x 6~6 -18~18 near min0:3.5 min1:8,y -143.59~-143.59 -159.15~-128.7 near max2:-144.65 max3:-136.88,z 89.1~89.1 74.21~104.65 near max2:88.03 max4:92.19|bolt_slot flat [-1,0,0] from [3.5,-155.61,77.07] to [3.5,-139.35,93.34] 0t7z-lpm3-50-@lra4|tie_slots flat [1,0,0] from [8,-142.89,70.71] to [8,-132.99,80.61] 0t7z-seke-34-717e-581z-@apqd|bolt_slot flat [0,0.71,0.71] from [-3.5,-158.09,74.6] to [3.5,-144.65,88.03] 0t7z-lpm3-68-@jys7|bolt_slot concave [0,-0.71,-0.71] from [-3.5,-147.13,74.6] to [3.5,-136.88,84.85] 0t7z-o4ff-115-2s2t-@uqtw|arm flat [0,-0.76,-0.65] from [-18,-166.11,-26.92] to [18,-64.42,92.19] 0t7z-lw2x-47-02r9-ezr1-@y2kp"
+  "answer": "source=dv968x92166136261;axis=z;solid=409798320;strength=1647715164;up=[0,0,1];asked=3403122319;seconds=8",
+  "edges": "4lcipo=x 6~6 -18~18 near min0:3.5 min1:8,y -143.59~-143.59 -159.15~-128.7 near max2:-144.65 max3:-136.88,z 89.1~89.1 74.21~104.65 near max2:88.03 max4:92.19|bolt_slot flat [-1,0,0] from [3.5,-154.91,77.78] to [3.5,-139.35,93.34] 0t7z-lpm3-50-@lra4|tie_slots flat [1,0,0] from [8,-142.18,71.42] to [8,-132.99,80.61] 0t7z-seke-36-g3l5-jwfy-@apqd|bolt_slot flat [0,0.71,0.71] from [-3.5,-158.09,74.6] to [3.5,-144.65,88.03] 0t7z-lpm3-68-@jys7|bolt_slot concave [0,-0.71,-0.71] from [-3.5,-146.42,75.31] to [3.5,-136.88,84.85] 0t7z-o4ff-120-1ina-@uqtw|arm flat [0,-0.76,-0.65] from [-18,-166.11,-26.92] to [18,-64.42,92.19] 0t7z-lw2x-47-02r9-ezr1-@y2kp"
  },
  "partBox": [
   [-18,-166.22,-46],
@@ -29,7 +29,7 @@
   {
    "name": "Clamped pad",
    "faces": [
-    "arm flat [0,1,0] from [-18,-52,-46] to [18,-52,-5.99] 0t7z-lpm3-100-@izdt"
+    "arm flat [0,1,0] from [-18,-50,-46] to [18,-50,-5.96] 0t7z-lpm3-100-@izdt"
    ]
   }
  ],
@@ -37,9 +37,9 @@
   {
    "name": "Webcam",
    "faces": [
-    "arm flat [0,0.71,0.71] from [-18,-159.15,74.21] to [18,-128.7,104.65] 0t7z-w3rv-124-uevn-yqj9-@huav"
+    "arm flat [0,0.71,0.71] from [-18,-159.15,74.23] to [18,-128.73,104.65] 0t7z-bqqz-124-9puz-37pf-@huav"
    ],
-   "spot": ["6 mm","-143.59 mm","89.1 mm"],
+   "spot": ["6 mm","-143.61 mm","89.11 mm"],
    "force": [0,0,"-1.5 N"],
    "supports": false
   }

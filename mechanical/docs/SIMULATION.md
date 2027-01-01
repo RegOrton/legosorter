@@ -20,7 +20,7 @@ Runs vary a lot, so treat a difference of a few bricks or a few percent as noise
 
 ## Camera arms
 
-A stress test in the design file estimates that the arm's tip sags 0.4 mm after a year under the webcam and light. The limit set for it was 1.5 mm. The second arm sags an estimated 0.17 mm against the same limit, at 35 °C. Both leave out knocks, motor vibration, heat and the clamp slipping.
+A stress test in the design file estimates that the arm's tip sags 0.62 mm after a year under the webcam and light. The limit set for it was 1.5 mm. The second arm sags an estimated 0.30 mm against the same limit. Both are worked out at 35 °C, and leave out knocks, motor vibration and the clamp slipping.
 
 ## Bin filling
 

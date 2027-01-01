@@ -1,6 +1,6 @@
 # Status and next steps
 
-Last updated 1 January 2027.
+Last updated 1 January 2027, after the [manufacture review](DFM.md).
 
 ## Where things stand
 
@@ -19,7 +19,7 @@ Last updated 1 January 2027.
 
 1. **Buy one webcam and the light bar.** Prop the webcam 130 mm from a sheet of white card, 60 degrees up. Check that it focuses, that about 16 cm fills the width at 1280 x 720, and that the light does not flicker. Then try it from the other side, 45 degrees up, to see whether the shaded side is bright enough. If it all works, buy a second webcam the same.
 2. **Buy one conveyor and a few bins.** Measure them against [ASSEMBLY.md](ASSEMBLY.md), and check that a G-clamp can grip the side plate.
-3. Update the sizes in `cad/`, export again, and print both camera arms and a short stand.
+3. Update the sizes in `cad/`, export again, and print one side strip to check the fit. Then print both camera arms and a short stand.
 4. Film mixed bricks on that one belt and run the vision software on it.
 5. If it names them well enough, print the hopper and test the feed. Real friction is the biggest unknown there.
 6. Buy the rest, then write the belt control.
@@ -37,6 +37,6 @@ Last updated 1 January 2027.
 - **The second camera sees the shaded side.** The only light is at the front. A second light at the back would probably put glare in the main picture.
 - **The gain from a second camera is unproven.** It was only tested in simulation.
 - **Friction, and a full hopper,** are untested with real bricks.
-- **Two prints barely fit an A1 mini.** The main camera arm is 178 x 177 mm, with no room for a brim. The tall stands are 177 mm.
+- **The tall stands barely fit an A1 mini.** They are 177 mm long on a 180 mm bed, with no room for a brim.
 - **The emergency stop is untested.** Check it before loading bricks: all three belts must stop, and stay stopped until start is pressed.
 - **Open belt ends.** Nothing guards the rollers. Keep fingers, hair and sleeves clear.
