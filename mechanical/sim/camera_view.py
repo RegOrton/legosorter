@@ -15,7 +15,7 @@ for b in d['bodies']:
     col=b['color'] if 'belt' not in n else '#dcdcd8'
     A.append('<mesh name="%s" file="%s.obj" inertia="shell"/>'%(n,n));G.append('<geom name="%s" type="mesh" mesh="%s" rgba="%s 1" contype="0" conaffinity="0"/>'%(n,n,hexc(col)))
 for n,V in bodies:
-    if n in('camera_arm','fast_belt','bin_0','light_bar'): print(n,V.min(0).round(),V.max(0).round())
+    if n in('camera_cradle','camera_arm','fast_belt','bin_0','light_bar'): print(n,V.min(0).round(),V.max(0).round())
 cx,bt=270,168
 # Each lens: which side of the belt it stands on (-1 front, 1 back), its tilt, and its distance to the belt's middle
 CAM={'main':(-1,60,130),'side':(1,45,140)}

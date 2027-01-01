@@ -131,7 +131,10 @@
    "label_2": [],
    "camera_arm": [],
    "light_bar": [],
-   "clamp": [],
+   "camera_cradle": [],
+   "wedge": [],
+   "nut": [],
+   "wing_bolt": [],
    "stop_switch": [],
    "power_strip": [],
    "slow_strip_back": [
@@ -372,8 +375,7 @@
     }
    ],
    "side_arm": [],
-   "side_webcam": [],
-   "side_clamp": []
+   "side_webcam": []
   },
   "flexible": [
    "slow_seam",

@@ -1,0 +1,49 @@
+{
+ "title": "Knock on the arm",
+ "format": "5.163",
+ "target": 2,
+ "body": "camera_arm",
+ "inputs": [
+  "camera_arm.zmax - fast_belt.zmax"
+ ],
+ "partMaterial": "PETG",
+ "madeFor": {
+  "loads": "source=d1jcm0cy2166136261;axis=z;parts=0k8o8,1,1 1cnc3,2,1 3wjl1,2,0 56l8h,3,0 5iy3v,1,0 66mmr,2,1 80wey,1,1 98xbj,1,0 9vdcf,3,1 afv6m,1,0 ahyrh,1,0 entvm,3,1 gxkt9,4,0 gzcab,2,1 huvap,2,0 jsqca,1,0 lbr0u,1,0 my38c,2,0 p1txc,1,0 tuub7,1,1;0k8o8:contact=-18,18,-18,18 -184.3,-13.9,-146.7,-131.9 -83.7,85.2,67.2,82.2;1cnc3:contact=-18,18,-14,14 -184.3,-13.9,-39.5,-13.9 -83.7,85.2,-83.7,-58.2;66mmr:contact=-18,18,-18,18 -184.3,-13.9,-171.1,-125.4 -83.7,85.2,-6.2,51.6;80wey:contact=-18,18,-18,18 -184.3,-13.9,-30.8,-13.9 -83.7,85.2,14.1,85.2;9vdcf:contact=-18,18,-18,18 -184.3,-13.9,-73.6,-13.9 -83.7,85.2,-83.7,36;entvm:contact=-18,18,-18,-1 -184.3,-13.9,-26,-13.9 -83.7,85.2,-26.6,26.9;gzcab:contact=-18,18,-5.8,5.8 -184.3,-13.9,-17.3,-13.9 -83.7,85.2,-69.5,-58.9;tuub7:contact=-18,18,-18,18 -184.3,-13.9,-44.1,-13.9 -83.7,85.2,-83.7,53.6;9vdcf:material=PVC;tuub7:material=PETG;1cnc3:material=304 stainless;camera_arm.zmax - fast_belt.zmax @ camera_arm.zmax:mm1:333.5833 fast_belt.zmax:mm1:168 @ camera_arm.zmax-fast_belt.zmax=165.5833;9vdcf:layout=234000,266.7,-134.3,30.6,-29.5,36,170.4,168.9;#=1fs58ag",
+  "touches": "0=1;0:9vdcf=1;0:tuub7=1;0:1cnc3=1;1=1;1:9vdcf=1;1:tuub7=1;2=0",
+  "strength": "formed=",
+  "answer": "source=d1jcm0cy2166136261;axis=z;solid=4266893599;strength=876973563;up=[0,-0.719,0.695];asked=1224116031;seconds=9",
+  "edges": "nicpi4=x 18~18 18~18 near min:18 min:18,y -157.21~-157.21 -184.34~-13.91 near min0:-161.6 max1:-148.05,z 68.4~68.4 -83.75~85.2 near min1:61.65 max0:82.18|arm flat [0,0.72,-0.69] from [-18,-161.6,56.63] to [18,-136.92,82.18] 0t7z-bt4j-135-xd25-@jzgl|arm flat [0,-0.72,0.69] from [-18,-170.66,61.65] to [18,-148.05,85.06] 0t7z-lpm3-135-@sz96"
+ },
+ "partBox": [
+  [-18,-184.34,-83.75],
+  [18,-13.91,85.2]
+ ],
+ "partUp": [0,-0.719,0.695],
+ "down": [0,0.7193398003386511,-0.6946583704589973],
+ "loadDuration": 0,
+ "clamps": [
+  {
+   "name": "Wing bolt",
+   "faces": [
+    "hold_hole hole [0,0.69,0.72] from [-3.3,-26.49,-79.09] to [3.3,-14.8,-67.31] 0t7z-lpm3-150-@wk9k"
+   ]
+  },
+  {
+   "name": "Hook on the wall",
+   "faces": [
+    "hook flat [0,0.72,-0.69] from [-18,-33.72,-53.63] to [18,-31.22,-51.04] 0t7z-beti-139-hrex-i133-@jcvw"
+   ]
+  }
+ ],
+ "forces": [
+  {
+   "name": "Sideways knock",
+   "faces": [
+    "hook flat [1,0,0] from [18,-184.34,-83.75] to [18,-13.91,85.2] 0t7z-lpm3-12-@gx5y"
+   ],
+   "spot": ["18 mm","-157.21 mm","68.4 mm"],
+   "force": ["-30 N",0,0],
+   "supports": false
+  }
+ ]
+}

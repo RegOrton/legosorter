@@ -1,0 +1,62 @@
+{
+ "title": "Knock on the cradle",
+ "format": "5.163",
+ "target": 2,
+ "body": "camera_cradle",
+ "inputs": [
+  "camera_arm.zmax - camera_cradle.zmax",
+  "camera_cradle.zmax"
+ ],
+ "partMaterial": "PETG",
+ "madeFor": {
+  "loads": "source=d1jcm0cy2166136261;axis=z;parts=0k8o8,1,0 1cnc3,2,2 3wjl1,2,0 56l8h,3,0 5iy3v,1,0 66mmr,2,0 80wey,1,1 98xbj,1,0 9vdcf,3,1 afv6m,1,0 ahyrh,1,0 entvm,3,0 gxkt9,4,0 gzcab,2,2 hmaa2,1,1 huvap,2,0 jsqca,1,0 lbr0u,1,1 my38c,2,0 p1txc,1,0;1cnc3:contact=-22,78,-14,-14,14,14 -77,87,-77,63,-52,87 0,155,126,126,138,138;80wey:contact=-22,78,-18,18 -77,87,64,87 0,155,122,155;9vdcf:contact=-22,78,-22,78 -77,87,-77,50 0,155,95,155;gzcab:contact=-22,78,-5.8,-5.8,5.8,5.8 -77,87,-57,63,-52,68 0,155,127,127,137,137;hmaa2:contact=-22,78,-18,18 -77,87,-77,51.6 0,155,119.8,155;lbr0u:contact=-22,78,-22,32 -77,87,50,60 0,155,107,149;camera_arm.zmax - camera_cradle.zmax @ camera_arm.zmax:mm1:333.5833 camera_cradle.zmax:mm1:155 @ camera_arm.zmax-camera_cradle.zmax=178.5833;camera_cradle.zmax @ camera_cradle.zmax:mm1:155 @ camera_cradle.zmax=155;9vdcf:layout=234000,266.7,-134.3,0,125.5,100,164,155;lbr0u:layout=2690,0,0,55,128,100,164,155;hmaa2:layout=28800,0,0,-68.3,239.8,100,164,155;#=1a7b6qm",
+  "touches": "0=0;1=1;1:9vdcf=1;1:hmaa2=0.47;2=1;2:lbr0u=1;3=1;3:9vdcf=1",
+  "strength": "formed=",
+  "answer": "source=d1jcm0cy2166136261;axis=z;solid=3188737275;strength=721127470;up=[0,0,1];asked=2682303685;seconds=17",
+  "edges": "efemon=x 0~0 -22~22 median min0:-18 max1:3.3,y -60~-60 -62~-62 near min:-62 min:-62,z 328.6~328.6 99~154 near max:154 max:154|stops flat [1,0,0] from [-18,-72,118] to [-18,-61,155] 0t7z-m3x4-91-etdc-@u2zd|front_bolt hole [0,1,0] from [-3.3,-62,128.7] to [3.3,-57,135.3] 0t7z-m3x4-238-6yc7-@2cl9;1ed4hds=x 0~0 -22~22 middle min0:-3.3 max0:3.3,y 56.7~56.7 51.2~61.06 near max:61.06 min:51.2,z 128~128 95~154.16 near min0:128.7 min:95|back_bolt hole [0,1,0] from [-3.3,61,128.7] to [3.3,62.6,135.3] 0t7z-m3x4-76-6yc7-@megj;xxf0xb=x 12~12 -22~22 near max:22 min:-22,y -50~-50 -50~-50 near min:-50 min:-50,z 128~128 95~154 near max:154 min:95"
+ },
+ "partBox": [
+  [-22,-77,0],
+  [78,87,155]
+ ],
+ "partUp": [0,0,1],
+ "down": [0,0,-1],
+ "loadDuration": 0,
+ "clamps": [
+  {
+   "name": "Taped feet",
+   "faces": [
+    "heels flat [0,0,-1] from [-22,-76,0] to [78,86,0] 0t7z-lpm3-57-@4tn7"
+   ]
+  }
+ ],
+ "forces": [
+  {
+   "name": "Sideways knock",
+   "faces": [
+    "frame_body flat [0,-1,0] from [-22,-62,101] to [22,-62,154] 0t7z-aapu-92-qrqb-2k95-@5kz8"
+   ],
+   "through": [0,"-60 mm","328.6 mm"],
+   "force": ["-30 N",0,0],
+   "supports": false
+  },
+  {
+   "name": "Wedge on back",
+   "faces": [
+    "frame_body flat [0,-0.99,0.16] from [-22,51.2,95] to [22,61.06,154.16] 0t7z-hbu7-101-fb84-b2ck-@h320"
+   ],
+   "spot": [0,"56.7 mm","128 mm"],
+   "force": [0,"98.6 N","-16.4 N"],
+   "supports": false
+  },
+  {
+   "name": "Conveyor on front",
+   "faces": [
+    "frame_body flat [0,1,0] from [-22,-50,95] to [22,-50,154] 0t7z-jyec-100-nyvb-ka1d-@q416"
+   ],
+   "spot": ["12 mm","-50 mm","128 mm"],
+   "force": [0,"-100 N",0],
+   "supports": false
+  }
+ ]
+}

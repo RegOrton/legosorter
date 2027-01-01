@@ -17,17 +17,27 @@ Listings were found in search results on 26 December 2026 and 1 January 2027. Th
 | Double-sided foam tape, 2 mm thick, about 15 mm wide | 5 m | Any | |
 | Two-core wire, 0.5 mm² | 3 m | Any | |
 | USB cables for the relays, usually the square printer kind | 3 | Any | |
-| G-clamp, 75 mm | 2 | Any | |
+| M6 x 20 mm wing bolt | 2 | Any | |
+| M6 hex nut | 2 | Any | |
 | 4-way mains lead, UK | 1 | Any | |
 | USB hub, 4 ports or more, with its own power supply | 1 | Any | |
 | Cable ties, 300 mm | 10 | Any | |
 | 1/4 inch bolt (1/4-20 UNC), **16 mm** long, with washer, if the webcams have a tripod thread | 2 | Any | |
 
-**No longer needed:** the gooseneck webcam (B0DKXKN8LK), which would not hold still enough, and the pre-numbered barcode labels (B0783HVBB1), which the software does not use.
+**No longer needed:** the gooseneck webcam (B0DKXKN8LK), which would not hold still enough, and the pre-numbered barcode labels (B0783HVBB1), which the software does not use. The G-clamps are gone too.
 
 ### Cheaper conveyors
 
-AliExpress had what looks like the same white conveyor ("10x50CM DIY Elevator Model... 0-116RPM White") for about $62, before UK postage and VAT. Returns would be harder.
+Seen in search results on 1 January 2027. AliExpress pages could not be opened, so there are no direct links.
+
+| Search AliExpress for | Price seen | Note |
+|---|---|---|
+| 10x50CM DIY Elevator Model Friction Experimental Device Mini Electric Desktop Conveyor Belt 0-116RPM White | $61 to $68 | Looks like the same conveyor. Only 1 sold |
+| 10x30cm 10x40cm 10x50cm Desktop Conveyor Belt Adjustable Speed | From $40.45 | Probably the 30 cm price |
+
+- UK VAT is normally added at checkout on orders up to £135. Order one at a time to stay under that.
+- Postage was not seen, and returns would be harder.
+- Lookalikes are listed as 70 mm or 73 mm high. Ask the seller, and do not mix them unless they measure the same.
 
 ### What to check on the conveyor
 
@@ -46,7 +56,7 @@ AliExpress had what looks like the same white conveyor ("10x50CM DIY Elevator Mo
 
 ## Printed
 
-PETG, 12 pieces, about 1,082 g in all, so buy two 1 kg spools. Walls and infill are set in the 3MF files.
+PETG, 14 pieces, about 1,335 g in all, so buy two 1 kg spools. Walls and infill are set in the 3MF files.
 
 | Part | Qty | STL |
 |---|---|---|
@@ -55,13 +65,15 @@ PETG, 12 pieces, about 1,082 g in all, so buy two 1 kg spools. Walls and infill 
 | Drop guards, a mirrored pair | 1 of each | `drop_guard_front.stl`, `drop_guard_back.stl` |
 | Camera arm, for the main webcam and light | 1 | `camera_arm.stl` |
 | Second camera arm | 1 | `side_arm.stl` |
+| Camera cradle, which holds both arms | 1 | `camera_cradle.stl` |
+| Wedge for the cradle | 1 | `cradle_wedge.stl` |
 | Tall stand, for the slow belt | 2 | `tall_stand.stl` |
 | Short stand, for the fast belt | 2 | `short_stand.stl` |
 | End lip | 1 | `end_lip.stl` |
 
-`export/3mf/` has all 12 pieces on seven A1 mini plates.
+`export/3mf/` has all 14 pieces on seven A1 mini plates.
 
 - No piece should need supports the way they are laid out.
 - The end lip prints standing on its narrow end, so use a 5 mm brim.
-- The tall stands only just fit the bed, so leave the brim off them. The main camera arm has room for 3 mm at most.
+- The tall stands only just fit the bed, so leave the brim off them. The main camera arm has room for about 4 mm at most.
 - Print one side strip first, to check the sizes. See [ASSEMBLY.md](ASSEMBLY.md).

@@ -1,0 +1,11 @@
+partdown 3
+part "M6 nut" {
+  material "304 stainless"
+  color "#b4b8bc"
+  bought
+  designation "M6 hex nut, 10 mm across flats"
+  let c = 5.77 mm
+  sketch nut_plan on xy { six = polygon([[c, 0], [c / 2, 5 mm], [-c / 2, 5 mm], [-c, 0], [-c / 2, -5 mm], [c / 2, -5 mm]]) - circle(d: 6 mm) }
+  nut = extrude(nut_plan, 5 mm)
+  frame face = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

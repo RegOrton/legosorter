@@ -37,7 +37,7 @@ A slow belt feeds a faster one, which stretches the gaps between bricks.
 | Boxed in, with a camera hood | 57 | 15% | 807 g |
 | No shrouding | 80 | 20% | 508 g |
 | Guards at the drop, stackable bins, bin belt | 78 | 16% | 935 g |
-| **Current: camera moved downstream, second camera added** | **84** | **22%** | **1,082 g** |
+| **Current: camera moved downstream, second camera and cradle added** | **84** | **22%** | **1,335 g** |
 
 - **No shrouding.** The hood, boxed chute, LED strip, light beam and Raspberry Pi came out. It got faster and simpler, but about 1 brick in 100 bounced out.
 - **Guards at the drop.** Two 95 mm guards went back in, only at the drop. They stopped nearly all the escapes. They are now 145 mm long, see section 6.
@@ -54,7 +54,7 @@ A slow belt feeds a faster one, which stretches the gaps between bricks.
 
 ## 5. Fixing with foam tape
 
-The camera arms are the exception. They are clamped with no tape, because foam creeps.
+The camera arms are the exception. They hang on a printed cradle with no tape, because foam creeps. See section 9.
 
 The hopper, strips, guards, lip and stands hook over the conveyors and hold with 2 mm foam tape. Nothing depends on where the conveyors' screw holes are, because no listing shows them.
 
@@ -62,7 +62,7 @@ The hopper, strips, guards, lip and stands hook over the conveyors and hold with
 
 The webcam used to look straight down at the drop from a gooseneck. The vision software was then rebuilt to track moving bricks, and that position stopped suiting it. Its code and notes ask for bricks that enter from the side of the picture, a camera 55 to 65 degrees up looking across the belt, and a mount that never moves. See [INTEGRATION.md](INTEGRATION.md).
 
-- **One printed arm holds the webcam and light,** clamped to the fast belt 330 mm from its start.
+- **One printed arm holds the webcam and light,** 330 mm from the fast belt's start.
 - **No side strips on the fast belt.** They would hide bricks from a tilted camera. The cost is that round pieces can roll off.
 - **Guards 145 mm long that narrow by 4 mm a side.** Straight ones lost 9 bricks and jammed once in about 590 with grippy plastic. Narrowing by 7 mm jammed twice.
 - **The picture's entry strip meters the feed,** because the camera can no longer see bricks land. Overlap rose from 16% to 22%.
@@ -76,8 +76,17 @@ A bought no-volt-release switch plugs in ahead of the three belt adapters. It ne
 The main camera looks down steeply, so a 2x4 brick on its side and a 1x4 brick look nearly the same. The software already supports a second, lower camera that shows height.
 
 - **It sits at the back, facing the main one,** 45 degrees up. The software allows either side, and there it stays clear of the light's arm.
-- **Its arm is the first arm's design without the light,** held by its own clamp.
+- **Its arm is the first arm's design without the light,** on the same cradle.
 - **There is still one light.** A second at the back would probably put glare in the main picture. This may change after a test with real webcams.
+
+## 9. G-clamps dropped for a cradle
+
+Each camera arm used to be held to the conveyor's side plate by a G-clamp. That needed a gap under the plate that nobody has measured, and one listing says the plates are PVC.
+
+- **The fast belt now sits in one printed cradle,** pressed against its straight front wall by a wedge pushed in by hand.
+- **Both camera arms hang on that cradle,** each with a tongue in a groove, a side stop and one M6 wing bolt. So they shouldn't drift apart, and they have a fixed place to go back to.
+- **Camera height no longer depends on the guessed step** between the belt and the side plate.
+- **The cost** is two more printed pieces, about 250 g and 9 hours.
 
 ## The option with no machine
 

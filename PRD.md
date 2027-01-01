@@ -114,7 +114,7 @@ Managing a large LEGO collection by part type requires:
 | :--- | :--- | :--- |
 | Lighting changes affect recognition accuracy. | High | Use a fixed lamp, a fixed camera and a white belt. Recalibrate the background at the start of each run. Add a hood only if tests show it is needed. |
 | The vision code now tracks several moving bricks, but has not been tried with this camera, light or belt. | High | Test on video from the chosen webcam and one belt before buying the rest. |
-| The camera moves after calibration. | High | Rigid clamped arm. Recalibrate after any knock. |
+| The camera moves after calibration. | High | Both cameras on one rigid cradle. Recalibrate after a hard knock. |
 | Round pieces roll off the belt after they are logged. | Medium | Measure it on the real belt. Add short strips after the picture if needed. |
 | Bricks overlap under the camera (about 1 in 5 in simulation). | High | Pause the slow belt after each drop, and flag the box for a recount (FR-VIS-07). |
 | Real bricks feed worse than the simulation. | High | Print the hopper and test it on one belt before building the rest. |

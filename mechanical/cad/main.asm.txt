@@ -41,27 +41,34 @@ assembly "Two-belt brick feeder" {
   use guard_front = part("drop_guard.part", mirror: xz)
   frame guard_front_at = place(origin: [2 mm, 0, lift + belt], z: [0, 0, 1], x: [1, 0, 0])
   joint guard_front_on = fixed(guard_front_at, guard_front.seat, same_way: true)
-  // The camera and its light share one arm. It is clamped to the fast belt, so they move only with it.
-  // why: nothing tall stands beside the belt here, because it would hide bricks from the tilted camera.
+  // The fast belt also sits in this cradle, and both camera arms hang on its walls. A wedge holds the conveyor against its front wall.
+  // why: one part carries both cameras, so they can't drift apart, and the conveyor needs no holes.
+  // why: nothing tall stands beside the belt here, because it would hide bricks from the tilted cameras.
   param view = 270 mm in 255..280 mm "Middle of the picture"
+  use camera_cradle = part("camera_cradle.part", rise: lift, belt: belt)
+  frame camera_cradle_at = place(origin: [view, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint camera_cradle_on = fixed(camera_cradle_at, camera_cradle.foot, same_way: true)
+  use wedge = part("wedge.part")
+  joint wedge_on = fixed(camera_cradle.wedge_seat, wedge.seat, same_way: true)
+  use nut = part("nut.part", copies: 2)
+  joint nut_front_on = fixed(camera_cradle.front_nut, nut[0].face, same_way: true)
+  joint nut_back_on = fixed(camera_cradle.back_nut, nut[1].face, same_way: true)
+  // The main camera and the light share the front arm.
   use camera_arm = part("camera_arm.part")
-  frame camera_arm_at = place(origin: [view, 0, lift + belt], z: [0, 0, 1], x: [1, 0, 0])
-  joint camera_arm_on = fixed(camera_arm_at, camera_arm.seat, same_way: true)
+  joint camera_arm_on = fixed(camera_cradle.front_arm, camera_arm.seat, same_way: true)
   use webcam = part("webcam.part")
   joint webcam_on = fixed(camera_arm.lens, webcam.lens_front, same_way: true)
   use light_bar = part("light_bar.part")
   joint light_bar_on = fixed(camera_arm.light, light_bar.back, same_way: true)
-  use clamp = part("clamp.part")
-  joint clamp_on = fixed(camera_arm.grip, clamp.jaw, same_way: true)
-  // The second camera stands on the back of the same belt and sees the same stretch from lower down, which shows how tall bricks are.
+  // The second camera sees the same stretch from lower down, which shows how tall bricks are.
   // why: the light stays on the front arm, where its glare misses both cameras on flat bricks.
   use side_arm = part("side_arm.part")
-  frame side_arm_at = place(origin: [view, 0, lift + belt], z: [0, 0, 1], x: [-1, 0, 0])
-  joint side_arm_on = fixed(side_arm_at, side_arm.seat, same_way: true)
+  joint side_arm_on = fixed(camera_cradle.back_arm, side_arm.seat, same_way: true)
   use side_webcam = part("webcam.part")
   joint side_webcam_on = fixed(side_arm.lens, side_webcam.lens_front, same_way: true)
-  use side_clamp = part("clamp.part")
-  joint side_clamp_on = fixed(side_arm.grip, side_clamp.jaw, same_way: true)
+  use wing_bolt = part("wing_bolt.part", copies: 2)
+  joint wing_front_on = fixed(camera_arm.bolt_face, wing_bolt[0].under, same_way: true)
+  joint wing_back_on = fixed(side_arm.bolt_face, wing_bolt[1].under, same_way: true)
   // The bin belt runs across the end, from the back to the front.
   use tub_belt = part("conveyor.part", height: belt)
   frame tub_belt_at = place(origin: [495 mm, 250 mm, 0], z: [0, 0, 1], x: [0, -1, 0])

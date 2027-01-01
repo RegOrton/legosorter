@@ -20,7 +20,17 @@ Runs vary a lot, so treat a difference of a few bricks or a few percent as noise
 
 ## Camera arms
 
-A stress test in the design file estimates that the arm's tip sags 0.62 mm after a year under the webcam and light. The limit set for it was 1.5 mm. The second arm sags an estimated 0.30 mm against the same limit. Both are worked out at 35 °C, and leave out knocks, motor vibration and the clamp slipping.
+Stress tests in the design file, all estimates. "Factor" is how many times the load the part should take before it breaks.
+
+| Test | Load | Result | Needed |
+|---|---|---|---|
+| Main arm, sag after a year at 35 °C | Webcam 1.5 N, light 1 N | 0.51 mm, factor 19.5 | 1.5 mm, factor 3 |
+| Second arm, sag after a year at 35 °C | Webcam 1.5 N | 0.24 mm, factor 25.7 | 1.5 mm, factor 3 |
+| Main arm, knocked sideways | 30 N at the light | Factor 2.1. Flexes 5.2 mm | Factor 2 |
+| Second arm, knocked sideways | 30 N | Factor 2.6 | Factor 2 |
+| Cradle, same knock plus the wedge | 30 N | Factor 2.45 | Factor 2 |
+
+The knock results are close to the limit. **If the layers bond badly, the main arm (0.73) and the cradle (0.82) would break.** The tests leave out motor vibration and an arm slipping on its bolt.
 
 ## Bin filling
 

@@ -1,0 +1,15 @@
+partdown 3
+part "M6 wing bolt" {
+  material "304 stainless"
+  color "#b4b8bc"
+  bought
+  designation "M6 x 20 mm wing bolt"
+  // rough: the wings are a common size, drawn plain.
+  sketch shank_plan on xy(-20 mm) { shank = circle(d: 6 mm) }
+  shank = extrude(shank_plan, 20 mm)
+  sketch collar_plan on xy { collar = circle(d: 12 mm) }
+  collar = extrude(collar_plan, 8 mm)
+  sketch wing_plan on xz(-1.75 mm) { wings = polygon([[-5 mm, 1 mm], [5 mm, 1 mm], [14 mm, 9 mm], [14 mm, 16 mm], [9 mm, 16 mm], [3 mm, 8 mm], [-3 mm, 8 mm], [-9 mm, 16 mm], [-14 mm, 16 mm], [-14 mm, 9 mm]], corner: 1.5 mm) }
+  wings = extrude(wing_plan, 3.5 mm)
+  frame under = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

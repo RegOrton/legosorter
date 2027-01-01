@@ -8,8 +8,8 @@ part "Second camera arm" {
   param tilt = 45 deg in 42..48 deg "Camera tilt above the belt"
   param drop = 35 mm in 28..35 mm "Lens height above its shelf"
   param wide = 36 mm in 30..44 mm "Width"
-  param plate_drop = 4 mm in 0..12 mm "Side plate top, below the belt"
-  param side = 50 mm in 48..54 mm "Middle of the belt to the plate's outside"
+  // This follows the cradle, so change both together.
+  param wall = 73 mm "Middle of the belt to the cradle wall"
   let t = 10 mm
   // The lens looks across the belt, at a line 5 mm in front of its middle.
   let lens_y = -5 mm - distance * cos(tilt)
@@ -19,8 +19,8 @@ part "Second camera arm" {
   let shelf_z = lens_z - (drop + t / 2) * cos(tilt)
   let back_y = shelf_y - 43 mm * cos(tilt)
   let back_z = shelf_z + 43 mm * sin(tilt)
-  // The pad sits straight on the plate. why: foam tape here would let the camera creep.
-  let pad_y = -side - t / 2
+  // The pad sits flat on the cradle's wall, with no tape to creep.
+  let pad_y = -wall - t / 2
   // The leg is thicker than the shelf, and all the extra is on its outside.
   let leg_len = sqrt((shelf_y - pad_y) * (shelf_y - pad_y) + (shelf_z + 8 mm) * (shelf_z + 8 mm))
   let out_y = -(shelf_z + 8 mm) / leg_len * 3 mm
@@ -35,9 +35,13 @@ part "Second camera arm" {
   }
   arm = extrude(arm_plan, wide)
 
-  // This ledge rests on the side plate, so the plate sets the camera's height.
-  sketch ledge_plan on yz(-wide / 2) { ledge = rect(14 mm, 3.5 mm, center: [-side + 1 mm, 1.75 mm - plate_drop]) }
-  ledge = extrude(ledge_plan, wide)
+  // This hook rests on the cradle's wall, and its tongue drops into the groove there. They set the camera's height and distance.
+  sketch hook_plan on yz(-wide / 2) { hook = polygon([[-wall - 2 mm, -13 mm], [-wall + 9 mm, -13 mm], [-wall + 9 mm, -8 mm], [-wall + 4 mm, -3 mm], [-wall - 2 mm, -3 mm]]) + polygon([[-wall + 3.6 mm, -12 mm], [-wall + 8.4 mm, -12 mm], [-wall + 8.4 mm, -17 mm], [-wall + 7.8 mm, -19 mm], [-wall + 4.2 mm, -19 mm], [-wall + 3.6 mm, -17 mm]]) }
+  hook = extrude(hook_plan, wide)
+  // The bolt goes straight through the pad into the nut in the cradle's wall.
+  frame bolt_face = place(origin: [0, -wall - t, -36 mm], z: [0, -1, 0], x: [1, 0, 0])
+  sketch hold_plan on bolt_face { round = circle(d: 6.6 mm) }
+  hold_hole = cut(hold_plan, depth: 12 mm)
 
   // A 1/4 inch bolt holds a camera with a tripod thread. Its slot lets the camera slide to set the picture's width.
   frame shelf = place(origin: [0, shelf_y - 21 mm * cos(tilt) + t / 2 * sin(tilt), shelf_z + 21 mm * sin(tilt) + t / 2 * cos(tilt)], z: [0, sin(tilt), cos(tilt)], x: [1, 0, 0])
@@ -49,6 +53,5 @@ part "Second camera arm" {
 
   frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
   frame lens = place(origin: [0, lens_y, lens_z], z: [0, cos(tilt), -sin(tilt)], x: [1, 0, 0])
-  frame grip = place(origin: [0, -side + 10 mm, -38 mm], z: [0, 0, 1], x: [1, 0, 0])
   frame print_bed = place(arm.start, at: [0, 0])
 }

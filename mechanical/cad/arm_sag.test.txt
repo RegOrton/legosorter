@@ -8,29 +8,36 @@
   "webcam.mass",
   "light_bar.mass",
   "camera_arm.zmax - fast_belt.zmax",
-  "fast_belt.ymin - camera_arm.ymin"
+  "fast_belt.ymin - camera_arm.ymin",
+  "camera_cradle.ymin"
  ],
  "partMaterial": "PETG",
  "madeFor": {
-  "loads": "source=dv968x92166136261;axis=z;parts=0k8o8,1,1 3wjl1,2,0 56l8h,3,0 5iy3v,1,0 66mmr,2,1 80wey,1,1 98xbj,1,0 9vdcf,3,1 afv6m,1,0 ahyrh,1,0 entvm,3,1 gxkt9,4,0 huvap,2,0 jsqca,1,0 my38c,2,0 p1txc,1,0 st2mn,2,1;0k8o8:contact=-18,18,-18,18 -182.8,-11.8,-139.1,-123.9 -73.9,98.9,80.5,94.9;66mmr:contact=-18,18,-18,18 -182.8,-11.8,-170.1,-120.7 -73.9,98.9,7.1,66.6;80wey:contact=-18,18,-18,18 -182.8,-11.8,-36,-11.8 -73.9,98.9,-7.7,98.9;9vdcf:contact=-18,18,-18,18 -182.8,-11.8,-80.6,-11.8 -73.9,98.9,-73.9,32.5;entvm:contact=-18,18,-18,-1 -182.8,-11.8,-28.4,-11.8 -73.9,98.9,-24,24.3;st2mn:contact=-18,18,-18,18 -182.8,-11.8,-83.1,-11.8 -73.9,98.9,-73.9,-41;9vdcf:material=PVC;st2mn:material=1018 steel;webcam.mass @ webcam.mass:g1:117.0985 @ webcam.mass=117.0985;light_bar.mass @ light_bar.mass:g1:80.85608 @ light_bar.mass=80.85608;camera_arm.zmax - fast_belt.zmax @ camera_arm.zmax:mm1:333.5833 fast_belt.zmax:mm1:168 @ camera_arm.zmax-fast_belt.zmax=165.5833;fast_belt.ymin - camera_arm.ymin @ fast_belt.ymin:mm1:-106 camera_arm.ymin:mm1:-127.3143 @ fast_belt.ymin-camera_arm.ymin=21.31428;9vdcf:layout=234000,266.7,-134.3,27.6,-32.3,36,171,172.8;66mmr:layout=9590,105,0,-59.9,97.8,36,171,172.8;0k8o8:layout=4900,0,0,-131.5,87.7,36,171,172.8;making=1hfl5b3;weighed=u38vwt,3xya6z 1xrxa0v,qhhciq;#=1yhvw17",
-  "touches": "0=1;0:9vdcf=1;0:st2mn=0.35;1=1;1:66mmr=1;2=1;2:0k8o8=1",
+  "loads": "source=d1jcm0cy2166136261;axis=z;parts=0k8o8,1,1 1cnc3,2,1 3wjl1,2,0 56l8h,3,0 5iy3v,1,0 66mmr,2,1 80wey,1,1 98xbj,1,0 9vdcf,3,1 afv6m,1,0 ahyrh,1,0 entvm,3,1 gxkt9,4,0 gzcab,2,1 huvap,2,0 jsqca,1,0 lbr0u,1,0 my38c,2,0 p1txc,1,0 tuub7,1,1;0k8o8:contact=-18,18,-18,18 -184.3,-13.9,-146.7,-131.9 -83.7,85.2,67.2,82.2;1cnc3:contact=-18,18,-14,14 -184.3,-13.9,-39.5,-13.9 -83.7,85.2,-83.7,-58.2;66mmr:contact=-18,18,-18,18 -184.3,-13.9,-171.1,-125.4 -83.7,85.2,-6.2,51.6;80wey:contact=-18,18,-18,18 -184.3,-13.9,-30.8,-13.9 -83.7,85.2,14.1,85.2;9vdcf:contact=-18,18,-18,18 -184.3,-13.9,-73.6,-13.9 -83.7,85.2,-83.7,36;entvm:contact=-18,18,-18,-1 -184.3,-13.9,-26,-13.9 -83.7,85.2,-26.6,26.9;gzcab:contact=-18,18,-5.8,5.8 -184.3,-13.9,-17.3,-13.9 -83.7,85.2,-69.5,-58.9;tuub7:contact=-18,18,-18,18 -184.3,-13.9,-44.1,-13.9 -83.7,85.2,-83.7,53.6;9vdcf:material=PVC;tuub7:material=PETG;1cnc3:material=304 stainless;webcam.mass @ webcam.mass:g1:117.0985 @ webcam.mass=117.0985;light_bar.mass @ light_bar.mass:g1:80.85608 @ light_bar.mass=80.85608;camera_arm.zmax - fast_belt.zmax @ camera_arm.zmax:mm1:333.5833 fast_belt.zmax:mm1:168 @ camera_arm.zmax-fast_belt.zmax=165.5833;fast_belt.ymin - camera_arm.ymin @ fast_belt.ymin:mm1:-106 camera_arm.ymin:mm1:-127.3143 @ fast_belt.ymin-camera_arm.ymin=21.31429;camera_cradle.ymin @ camera_cradle.ymin:mm1:-77 @ camera_cradle.ymin=-77;9vdcf:layout=234000,266.7,-134.3,30.6,-29.5,36,170.4,168.9;tuub7:layout=25400,0,28,68.6,-59.3,36,170.4,168.9;66mmr:layout=9590,105,0,-69,91.7,36,170.4,168.9;0k8o8:layout=4900,0,0,-139.3,74.7,36,170.4,168.9;making=l5yvui;weighed=u38vwt,3xya6z 1xrxa0v,qhhciq;#=x5g8s7",
+  "touches": "0=1;0:9vdcf=1;0:tuub7=1;0:1cnc3=1;1=1;1:9vdcf=1;1:tuub7=1;2=1;2:66mmr=1;3=1;3:0k8o8=1",
   "strength": "formed=",
-  "answer": "source=dv968x92166136261;axis=z;solid=3242354722;strength=1647715164;up=[0,-0.656,0.755];asked=3667216312;seconds=11",
-  "edges": "1p8a8rs=x 6~6 -18~18 near min0:3.5 min1:8,y -157.82~-157.82 -173.85~-137.88 near min2:-155.51 max3:-163.48,z 14.17~14.17 7.1~19.84 near max4:9.97 max:19.84|bolt_slot flat [-1,0,0] from [3.5,-166.82,2.74] to [3.5,-152.17,16.17] 0t7z-lpm3-61-@lra4|tie_slots flat [1,0,0] from [8,-149.85,-0.27] to [8,-143.68,10.16] 0t7z-seke-47-qyw2-tgde-@apqd|bolt_slot concave [0,-0.33,-0.94] from [-3.5,-155.51,1.57] to [3.5,-148.87,12.16] 0t7z-o4ff-148-1782-@uqtw|bolt_slot concave [0,-0.33,-0.94] from [-3.5,-170.12,6.74] to [3.5,-163.48,17.34] 0t7z-bt4j-148-wqeq-@5yfv|arm flat [0,-0.33,-0.94] from [-18,-175.95,-2.16] to [18,-141.67,9.97] 0t7z-bqqz-90-muup-pmbm-@sir0;1smkrnc=x 0~0 -18~18 middle min0:-8 min1:8,y -133.74~-133.74 -155.43~-128.42 median min2:-131.24 max3:-139.22,z 90.38~90.38 71.86~94.93 near max:94.93 max4:89.22|light_tie_slots flat [-1,0,0] from [-8,-150.5,81.61] to [-8,-141.72,91.17] 0t7z-m3x4-36-t1zp-@k851|light_tie_slots flat [1,0,0] from [8,-150.5,81.61] to [8,-141.72,91.17] 0t7z-s0yb-36-04pi-@lhmx|arm flat [0,0.76,0.65] from [-18,-131.24,94.93] to [18,-128.42,98.23] 0t7z-bt4j-132-mx47-@7okr|arm flat [0,-0.65,0.76] from [-18,-163.96,77.72] to [18,-139.22,98.85] 0t7z-lpm3-127-@sz96|light_tie_slots flat [0,0.76,0.65] from [-14,-150.5,81.61] to [-8,-144.01,89.22] 0t7z-m3x4-121-k0q2-@a91u"
+  "answer": "source=d1jcm0cy2166136261;axis=z;solid=4266893599;strength=1944422592;up=[0,-0.719,0.695];asked=654915545;seconds=16",
+  "edges": "18pf2wq=x 6~6 -18~18 near min0:3.5 min1:8,y -158.45~-158.45 -174.95~-137.68 middle min2:-155.05 max3:-161.6,z -1.02~-1.02 -6.21~3.09 near max:3.09 min:-6.21|bolt_slot flat [-1,0,0] from [3.5,-166.7,-12.18] to [3.5,-152.63,0.42] 0t7z-lpm3-68-@lra4|tie_slots flat [1,0,0] from [8,-149.23,-14.36] to [8,-143.9,-3.93] 0t7z-seke-54-1mtx-faoq-@apqd|bolt_slot concave [0,-0.24,-0.97] from [-3.5,-155.05,-13.03] to [3.5,-149.24,-2.48] 0t7z-o4ff-149-mvwh-@uqtw|arm flat [0,0.97,-0.24] from [-18,-174.95,3.09] to [18,-161.6,56.63] 0t7z-bt4j-103-crb0-@1534;7219wy=x 0~0 -18~18 middle min0:-8 min1:8,y -141.79~-141.79 -161.6~-136.92 near max:-136.92 max2:-148.05,z 77.15~77.15 56.63~82.18 near max:82.18 max3:76.54|light_tie_slots flat [-1,0,0] from [-8,-158.36,67.43] to [-8,-149.08,76.54] 0t7z-m3x4-36-0m1t-@k851|light_tie_slots flat [1,0,0] from [8,-158.36,67.43] to [8,-149.08,76.54] 0t7z-s0yb-36-hj2y-@lhmx|arm flat [0,-0.72,0.69] from [-18,-170.66,61.65] to [18,-148.05,85.06] 0t7z-lpm3-135-@sz96|light_tie_slots flat [0,-0.69,-0.72] from [8,-156.27,69.59] to [14,-149.08,76.54] 0t7z-s0yb-120-nzsl-@zvop"
  },
  "partBox": [
-  [-18,-182.84,-73.95],
-  [18,-11.82,98.85]
+  [-18,-184.34,-83.75],
+  [18,-13.91,85.2]
  ],
- "partUp": [0,-0.656,0.755],
- "down": [0,0.64945,-0.76041],
+ "partUp": [0,-0.719,0.695],
+ "down": [0,0.7193398003386511,-0.6946583704589973],
  "loadDuration": "31557600 s",
  "temperature": "35 °C",
  "clamps": [
   {
-   "name": "Clamped pad",
+   "name": "Wing bolt",
    "faces": [
-    "arm flat [0,0.76,0.65] from [-18,-33.58,-63.15] to [18,-11.82,-37.67] 0t7z-o4ff-132-f3vg-@izdt"
+    "hold_hole hole [0,0.69,0.72] from [-3.3,-26.49,-79.09] to [3.3,-14.8,-67.31] 0t7z-lpm3-150-@wk9k"
+   ]
+  },
+  {
+   "name": "Hook on the wall",
+   "faces": [
+    "hook flat [0,0.72,-0.69] from [-18,-33.72,-53.63] to [18,-31.22,-51.04] 0t7z-beti-139-hrex-i133-@jcvw"
    ]
   }
  ],
@@ -38,19 +45,19 @@
   {
    "name": "Webcam",
    "faces": [
-    "arm flat [0,0.33,0.94] from [-18,-173.85,7.1] to [18,-137.88,19.84] 0t7z-bqqz-91-k6qi-kg4r-@huav"
+    "arm flat [0,0.24,0.97] from [-18,-174.95,-6.21] to [18,-137.68,3.09] 0t7z-bt4j-89-916a-@huav"
    ],
-   "spot": ["6 mm","-157.82 mm","14.17 mm"],
-   "force": [0,"0.9742 N","-1.1406 N"],
+   "spot": ["6 mm","-158.45 mm","-1.02 mm"],
+   "force": [0,"1.079 N","-1.042 N"],
    "supports": false
   },
   {
    "name": "Light bar",
    "faces": [
-    "arm flat [0,0.65,-0.76] from [-18,-155.43,71.86] to [18,-128.42,94.93] 0t7z-bt4j-128-ls3u-@jzgl"
+    "arm flat [0,0.72,-0.69] from [-18,-161.6,56.63] to [18,-136.92,82.18] 0t7z-bt4j-135-xd25-@jzgl"
    ],
-   "spot": [0,"-133.74 mm","90.38 mm"],
-   "force": [0,"0.6494 N","-0.7604 N"],
+   "spot": [0,"-141.79 mm","77.15 mm"],
+   "force": [0,"0.7193 N","-0.6947 N"],
    "supports": false
   }
  ]

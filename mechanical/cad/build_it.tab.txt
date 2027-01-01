@@ -1,6 +1,6 @@
 {
  "title": "Build it",
- "about": "Print seven shapes, tape and clamp them onto three bought belts",
+ "about": "Print nine shapes, tape and wedge them onto three bought belts",
  "show": "build",
  "format": "4.163",
  "buy": [
@@ -10,6 +10,8 @@
     "hopper.part",
     "strip.part",
     "drop_guard.part",
+    "camera_cradle.part",
+    "wedge.part",
     "camera_arm.part",
     "side_arm.part",
     "riser.part",
@@ -23,7 +25,7 @@
   {
    "name": "Double-sided foam tape, 2 mm thick, about 15 mm wide, 5 m",
    "count": 1,
-   "note": "Holds the hopper, strips, guards, lip, stands, relays and light bar. None goes under the camera arms."
+   "note": "Holds the hopper, strips, guards, lip, stands, relays and light bar. None goes inside the camera cradle, or the cameras could creep."
   },
   {
    "name": "Two-core wire, 0.5 mm², 3 m",
@@ -69,10 +71,11 @@
   "hopper.plate_drop = 4 mm",
   "strip.plate_drop = 4 mm",
   "drop_guard.plate_drop = 4 mm",
-  "camera_arm.plate_drop = 4 mm",
-  "side_arm.plate_drop = 4 mm",
   "bin.width <= 102 mm",
-  "60 mm <= bin.high <= 76 mm"
+  "60 mm <= bin.high <= 76 mm",
+  "camera_arm.wall = 62 mm",
+  "side_arm.wall = 73 mm",
+  "wedge.thin = 3.2 mm"
  ],
  "flexible": [
   "slow_seam",
@@ -82,7 +85,7 @@
  "before": [
   {
    "title": "Measure a conveyor and a bin first",
-   "note": "The sizes here come from shop listings, so check yours before you print anything.\nOutside width: the hopper, strips and guards suit {hopper.saddle - 6 mm as length} to {hopper.saddle - 2 mm as length}.\nBelt width: at least 79 mm.\nBelt height above its base: {main.belt as length} here. The stands follow it.\nStep from the belt's top down to the side plate's top: {hopper.plate_drop as length} here. If yours differs, set Side plate top in the hopper, the strip, the guard and both camera arms.\nEnds: the side plates should end level with the belt, because the lip tapes onto them.\nBin: {bin.length as length} deep, {bin.width as length} wide and {bin.high as length} high here. The stands follow its height.\nUnder the belt: check that a G-clamp can reach up inside both of the fast belt's side plates without touching the belt.\nTall stands: bin height plus belt height must be {bin.high + main.belt + 180 mm - trestle_front.zmax as length} or less, or they won't fit a 180 mm printer.\nWebcams: measure from the middle of the lens down to the base. It is {camera_arm.drop as length} here. If yours differs, set Lens height above its shelf in both arms."
+   "note": "The sizes here come from shop listings, so check yours before you print anything.\nOutside width: the hopper, strips and guards suit {hopper.saddle - 6 mm as length} to {hopper.saddle - 2 mm as length}.\nBelt width: at least 79 mm.\nBelt height above its base: {main.belt as length} here, but one lookalike is listed as 70 mm. The stands and the cradle follow it. If you find out after printing, the cameras only end up that much farther from the belt, and the calibration should take care of it.\nStep from the belt's top down to the side plate's top: {hopper.plate_drop as length} here. If yours differs, set Side plate top in the hopper, the strip and the guard. The camera arms no longer depend on it.\nEnds: the side plates should end level with the belt, because the lip tapes onto them.\nBin: {bin.length as length} deep, {bin.width as length} wide and {bin.high as length} high here. The stands follow its height.\nUnder the belt: the stands and the camera cradle hold it by its bottom edges, so check that nothing hangs below them.\nSides: check that the side plates are flat where the cradle goes, {camera_cradle.xmin - fast_belt.xmin as length} to {camera_cradle.xmax - fast_belt.xmin as length} from the end under the slow belt. A screw head there would stop the cradle from fitting.\nTall stands: bin height plus belt height must be {bin.high + main.belt + 180 mm - trestle_front.zmax as length} or less, or they won't fit a 180 mm printer.\nWebcams: measure from the middle of the lens down to the base. It is {camera_arm.drop as length} here. If yours differs, set Lens height above its shelf in both arms."
   },
   {
    "title": "Print one side strip first, as a gauge",
@@ -112,14 +115,35 @@
    ]
   },
   {
-   "title": "Slide the fast belt underneath",
-   "note": "Tape a short stand under each end of the fast belt. The first sits level with the end, and the second about 16 mm in from the other end.\nSlide it under the slow belt until its first stand touches the tall stand's two lugs.\nThe slow belt should hang about 4 mm above it. Tape all four stands to the bench.",
+   "title": "Stand the camera cradle on the bench",
+   "note": "The cradle is the tall frame that will hold both cameras.\nSlide an M6 nut into the slot in the end of each wall, as far as it goes.\nStand the cradle with those slots toward the bins, its middle {camera_cradle.xmin + 22 mm - fast_stand_front.xmin as length} from the outer face of the first short stand.",
    "moves": [
     {
      "add": "fast_stand_front",
      "on": "trestle_front",
      "from": "+x"
     },
+    {
+     "add": "camera_cradle",
+     "on": "fast_stand_front",
+     "from": "+x"
+    },
+    {
+     "add": "nut[0]",
+     "on": "camera_cradle",
+     "from": "+x"
+    },
+    {
+     "add": "nut[1]",
+     "on": "camera_cradle",
+     "from": "+x"
+    }
+   ]
+  },
+  {
+   "title": "Slide the fast belt underneath",
+   "note": "Tape a short stand under each end of the fast belt, and sit its middle in the cradle with no tape there. The first stand is level with the end, and the second about 16 mm in from the other end.\nSlide it all under the slow belt until the first stand touches the tall stand's two lugs.\nThe slow belt should hang about 4 mm above it. Tape the four stands and the cradle to the bench. Put tape under the cradle's two long heels as well, because they keep a knock from tipping the cameras.",
+   "moves": [
     {
      "add": "fast_belt",
      "on": "fast_stand_front",
@@ -133,6 +157,17 @@
     {
      "add": "fast_seam",
      "on": "fast_belt",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Push the wedge in by hand",
+   "note": "Push the conveyor against the cradle's straight front wall.\nDrop the wedge behind it, thin end down and flat side toward the conveyor, and press it down hard with both thumbs.\nIts top should end up at or below the top of the side plate. To take it out, push up on the two ends that stick out.\nCheck after a day, and press it down again if it has loosened.",
+   "moves": [
+    {
+     "add": "wedge",
+     "on": "camera_cradle",
      "from": "+z"
     }
    ]
@@ -186,40 +221,40 @@
    ]
   },
   {
-   "title": "Clamp the main camera arm to the front",
-   "note": "Use no tape here, because foam would let the camera creep. Rest the arm's ledge on the front side plate, with its pad flat against the plate. Its middle sits {camera_arm.xmin + 18 mm - fast_belt.xmin as length} from the end under the slow belt.\nClamp the pad to the plate from below. The clamp must not touch the belt.\nThe camera must never shift after it is calibrated, so push the arm and check that it does not rock.",
+   "title": "Hang the main camera arm on the front",
+   "note": "Lower the tall arm onto the cradle's front wall, so that its tongue drops into the groove.\nSlide it against the small stop at the side, then tighten the wing bolt by hand.\nPush the arm sideways and check that it does not rock.\nA hard knock could still shift it a little, so check the picture after one.",
    "moves": [
     {
      "add": "camera_arm",
-     "on": "fast_belt",
-     "from": "-y"
+     "on": "camera_cradle",
+     "from": "+z"
     },
     {
-     "add": "clamp",
+     "add": "wing_bolt[0]",
      "on": "camera_arm",
-     "from": "-z"
+     "from": "-y"
     }
    ]
   },
   {
-   "title": "Clamp the second camera arm to the back",
-   "note": "This is the shorter arm, with no reach for a light. It goes on the back side plate, straight across from the first one.\nRest and clamp it the same way, with no tape.\nThe two arms must stand opposite each other, so that both webcams see the same stretch of belt.",
+   "title": "Hang the second camera arm on the back",
+   "note": "This is the shorter arm, with no reach for a light. It hangs on the back wall in the same way.\nBoth arms hang on the same cradle and push against the same side, so both webcams should see the same stretch of belt.",
    "moves": [
     {
      "add": "side_arm",
-     "on": "fast_belt",
-     "from": "+y"
+     "on": "camera_cradle",
+     "from": "+z"
     },
     {
-     "add": "side_clamp",
+     "add": "wing_bolt[1]",
      "on": "side_arm",
-     "from": "-z"
+     "from": "+y"
     }
    ]
   },
   {
    "title": "Fix the webcams and the light",
-   "note": "Set a webcam on each tilted shelf, the right way up, with its lens toward the belt.\nBolt it through the slot from behind, or pull cable ties tight through the four small holes.\nTape the light bar under the front arm's tip, facing down. Pass two cable ties through the slots in the tip and round its end.\nFocus each one by turning its lens, on a brick lying on the belt.\nBoth edges of the belt should show in both pictures. Slide each webcam along its shelf until about 16 to 18 cm of belt fills the picture's width.\nLay one brick in the middle of the picture on one screen, and check that it is in the middle of the other.",
+   "note": "This is easiest with the arms off and on the table. They should go back to the same place.\nSet a webcam on each tilted shelf, the right way up, with its lens toward the belt.\nBolt it through the slot from behind, or pull cable ties tight through the four small holes.\nTape the light bar under the front arm's tip, facing down. Pass two cable ties through the slots in the tip and round its end.\nFocus each one by turning its lens, on a brick lying on the belt.\nBoth edges of the belt should show in both pictures. Slide each webcam along its shelf until about 16 to 18 cm of belt fills the picture's width.\nLay one brick in the middle of the picture on one screen, and check that it is in the middle of the other.",
    "moves": [
     {
      "add": "webcam",

@@ -1,0 +1,14 @@
+partdown 3
+part "Cradle wedge" {
+  material "PETG"
+  color "#f3ede0"
+  made by print(walls: 4, infill: 30)
+  or made by print(process: "SLS"), material "PA12"
+  param thin = 3.2 mm in 2.4..6 mm "Thickness at the bottom"
+  // Pushed down by hand, it presses the conveyor against the cradle's front wall. Its slope matches the back wall.
+  // why: 1 in 6 is shallow enough to stay put, and steep enough to suit conveyors 98.4 to 102.4 mm wide.
+  sketch wedge_plan on yz(-32 mm) { side = polygon([[0, 0], [thin, 0], [thin + 7 mm, 42 mm], [0, 42 mm]], corner: [0, 0, 1 mm, 1 mm]) }
+  wedge = extrude(wedge_plan, 64 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(origin: [0, 0, 21 mm], z: [0, -1, 0], x: [1, 0, 0])
+}

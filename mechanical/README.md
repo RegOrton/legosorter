@@ -27,9 +27,9 @@ The bins hold random bricks. This is the repo's chaotic storage idea: the machin
 | Bricks per bin | 80 recommended, 100 is about the limit |
 | Largest brick | 2x8. Pull out anything wider than two studs by hand |
 | Conveyors | Three identical bought ones, 500 x 100 x 73 mm, 80 mm belt, 12 V |
-| Printed parts | 12 pieces, 9 STL files, about 1,082 g of PETG, about 41 hours of printing |
+| Printed parts | 14 pieces, 11 STL files, about 1,335 g of PETG, about 50 hours of printing |
 | Printer | Bambu A1 mini (180 mm bed), 7 plates |
-| Fixings | 2 mm foam tape, two G-clamps, cable ties |
+| Fixings | 2 mm foam tape, a printed wedge, two M6 wing bolts, cable ties |
 | Emergency stop | Plug-in no-volt-release switch ahead of all three belts |
 | Control | A PC with two USB webcams and three USB relays. **The belt control is not written yet** |
 

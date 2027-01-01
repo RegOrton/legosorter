@@ -1,0 +1,56 @@
+partdown 3
+part "Camera cradle" {
+  material "PETG"
+  color "#e8743b"
+  made by print(walls: 4, infill: 20)
+  or made by print(process: "SLS"), material "PA12"
+  param rise = 95 mm in 60..105 mm "Lift, the same as the stands"
+  param belt = 73 mm in 66..80 mm "Conveyor height, base to belt"
+  let top = rise + belt - 13 mm
+  let fl = 1.2 mm
+  // The fast belt sits in this frame, and both cameras hang on it, so nothing moves one camera without the other.
+  // The front wall is straight, and the conveyor is pushed against it. The back wall slopes 1 in 6 for the wedge.
+  sketch frame_plan on yz(-22 mm) {
+    outer = polygon([[-77 mm, 0], [87 mm, 0], [87 mm, rise - 9 mm], [73 mm, rise + 6 mm], [73 mm, top], [50 mm + fl + (top - rise) / 6, top], [50 mm + fl, rise], [-50 mm, rise], [-50 mm, top], [-62 mm, top], [-62 mm, rise + 6 mm], [-77 mm, rise - 9 mm]], corner: [2 mm, 2 mm, 8 mm, 0, 1 mm, 1 mm, 0, 0, 1 mm, 1 mm, 0, 8 mm])
+    // Rounded corners stiffen the legs.
+    opening = polygon([[-63 mm, 6 mm], [73 mm, 6 mm], [73 mm, rise - 35 mm], [58 mm, rise - 13 mm], [-49 mm, rise - 13 mm], [-63 mm, rise - 35 mm]], corner: [4 mm, 4 mm, 8 mm, 8 mm, 8 mm, 8 mm])
+    // why: a tongue on each arm drops into these, so an arm goes back to the same place every time.
+    front_groove = polygon([[-58.6 mm, top], [-58.6 mm, top - 7 mm], [-53.4 mm, top - 7 mm], [-53.4 mm, top]])
+    back_groove = polygon([[64.4 mm, top], [64.4 mm, top - 7 mm], [69.6 mm, top - 7 mm], [69.6 mm, top]])
+    outline = outer - opening - front_groove - back_groove
+  }
+  frame_body = extrude(frame_plan, 44 mm)
+  // Push each arm against its stop, which sets its place along the belt.
+  sketch stop_plan on yz(-22 mm) { stops = rect(11 mm, 37 mm, center: [-66.5 mm, top - 18.5 mm]) + rect(11 mm, 37 mm, center: [77.5 mm, top - 18.5 mm]) }
+  stops = extrude(stop_plan, 4 mm)
+
+  // Two long heels keep a knock along the belt from tipping the cameras. They take tape underneath.
+  sketch heel_plan on yz(21 mm) { heels = polygon([[-76 mm, 0], [-56 mm, 0], [-56 mm, 5.5 mm], [-64 mm, 5.5 mm], [-64 mm, 12 mm], [-76 mm, 12 mm]]) + polygon([[86 mm, 0], [66 mm, 0], [66 mm, 5.5 mm], [74 mm, 5.5 mm], [74 mm, 12 mm], [86 mm, 12 mm]]) }
+  heels = extrude(heel_plan, 57 mm)
+  // why: the webs fade into the legs, so nothing ends in a sharp corner.
+  let web = [[20 mm, 10 mm], [72 mm, 10 mm], [46 mm, rise * 0.25], [32 mm, rise * 0.44], [25 mm, rise * 0.65], [22 mm, rise - 13 mm], [20 mm, rise - 13 mm]]
+  sketch front_web_plan on xz(64 mm) { web_shape = polygon(web) }
+  front_web = extrude(front_web_plan, 12 mm)
+  sketch back_web_plan on xz(-86 mm) { web_shape = polygon(web) }
+  back_web = extrude(back_web_plan, 12 mm)
+
+  // Each arm's wing bolt goes through here into a nut.
+  frame front_hole = place(origin: [0, -62 mm, top - 23 mm], z: [0, -1, 0], x: [1, 0, 0])
+  frame back_hole = place(origin: [0, 73 mm, top - 23 mm], z: [0, 1, 0], x: [1, 0, 0])
+  sketch front_hole_plan on front_hole { round = circle(d: 6.6 mm) }
+  front_bolt = cut(front_hole_plan, depth: 11 mm)
+  sketch back_hole_plan on back_hole { round = circle(d: 6.6 mm) }
+  back_bolt = cut(back_hole_plan, depth: 12 mm)
+  // An M6 nut slides into each wall from the end, and these slots keep it from turning.
+  sketch nut_slot_plan on yz(22 mm) { slots = rect(5.4 mm, 10.3 mm, center: [-54.3 mm, top - 23 mm]) + rect(5.4 mm, 10.3 mm, center: [65.3 mm, top - 23 mm]) }
+  nut_slots = cut(nut_slot_plan, depth: 28 mm)
+  frame front_nut = place(origin: [0, -57 mm, top - 23 mm], z: [0, 1, 0], x: [1, 0, 0])
+  frame back_nut = place(origin: [0, 68 mm, top - 23 mm], z: [0, -1, 0], x: [1, 0, 0])
+
+  frame foot = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame front_arm = place(origin: [0, 0, rise + belt], z: [0, 0, 1], x: [1, 0, 0])
+  frame back_arm = place(origin: [0, 0, rise + belt], z: [0, 0, 1], x: [-1, 0, 0])
+  // The wedge touches the plate here on a conveyor that is exactly 100 mm wide.
+  frame wedge_seat = place(origin: [0, 50 mm, rise + 12 mm], z: [0, 0, 1], x: [1, 0, 0])
+  frame print_bed = place(frame_body.left, at: [0, 0])
+}
