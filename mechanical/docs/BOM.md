@@ -38,6 +38,18 @@ Read from the listings on 1 January 2027, set to UK delivery. Prices include VAT
 | [1005012767459426](https://www.aliexpress.com/item/1005012767459426.html) | £44.89 | £47.62 | £92.51 | 17 Mar | White belt |
 | [1005013853996444](https://www.aliexpress.com/item/1005013853996444.html) | £54.59 | £28.97 | £83.56 | 9 to 17 Jan | **Black belt**, which would hide dark bricks |
 
+**Cheapest pair found: £154.44.** Only the fast belt is on camera, so only that one has to be white.
+
+- Slow belt: [1005008928099242](https://www.aliexpress.com/item/1005008928099242.html), 10 x 35 cm, green. £30.59 + £28.88 postage = £59.47, 9 to 17 Jan. The price is marked "Welcome deal", so it may be for new customers only. **The design assumes 50 cm.** A 35 cm belt leaves about 17 cm after the hopper, not 26 cm, so the feed must be simulated again first.
+- Fast belt: 1005012276631594 in the table above, £94.97.
+
+Also looked at, and not chosen:
+
+- [eBay 285853971107](https://www.ebay.co.uk/itm/285853971107), the same white 50 cm one: £95.99 with free postage, or £93.11 each for two. 14 to 19 Jan. Returns cost postage.
+- Wooden ones on eBay ([840124840047](https://www.ebay.co.uk/itm/840124840047), £23.57): the title says 5 cm wide, too narrow for this machine.
+- Metal ones: dearer, and the ones seen had black or green belts.
+- [1005013687237565](https://www.aliexpress.com/item/1005013687237565.html): title says 35 cm, option says 50 cm, and the seller has 0% positive feedback. Avoid.
+
 - Photos show a two-pin plug, so an adapter or a UK 12 V supply is needed.
 - USB relay, one channel, LCUS-1: [1005010313807266](https://www.aliexpress.com/item/1005010313807266.html), £2.64 each with free postage. Three are needed.
 - No match was found there for the manual-focus webcam or the rigid light bar. Buy the emergency stop and mains lead from a UK seller.
